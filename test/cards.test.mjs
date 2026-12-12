@@ -305,6 +305,63 @@ test("redraws only when something shown changes", () => {
   assert.equal(card._sig, before);
 });
 
+test("the editor sets its schema and labels again once the language's translations are in", () => {
+  // Until its file has loaded, a language is an empty table reading the English texts (scripts/i18n-split.mjs).
+  const tables = [cc.CC_I18N, cc.RC_I18N];
+  const saved = tables.map((t) => ({ ...t.fr }));
+  const label = (lang) => tables[0][lang].ed_language ?? tables[1][lang].ed_language;
+  const fr = saved[0].ed_language ?? saved[1].ed_language;
+  for (const t of tables) {
+    for (const k of Object.keys(t.fr)) delete t.fr[k];
+    Object.setPrototypeOf(t.fr, t.en);
+  }
+  try {
+    const ed = new (cc.customElements.get("console-card-editor"))();
+    ed.appendChild = () => {};
+    const config = { type: "custom:console-card", ...PS, language: "fr" };
+    ed.setConfig(config);
+    ed.hass = makeHass();
+    const form = ed._form;
+    const [schema, computeLabel] = [form.schema, form.computeLabel];
+    assert.equal(computeLabel({ name: "language" }), label("en"));
+    tables.forEach((t, i) => {
+      Object.assign(t.fr, saved[i]);
+    });
+    // The redraw the translations loader asks for once the file is in: the same config again.
+    ed.setConfig(config);
+    assert.notEqual(form.schema, schema);
+    assert.notEqual(form.computeLabel, computeLabel);
+    assert.notEqual(fr, label("en"));
+    assert.equal(form.computeLabel({ name: "language" }), fr);
+    // Nothing new: the form keeps its schema.
+    const again = form.schema;
+    ed.setConfig(config);
+    assert.equal(form.schema, again);
+  } finally {
+    tables.forEach((t, i) => {
+      Object.setPrototypeOf(t.fr, Object.prototype);
+      Object.assign(t.fr, saved[i]);
+    });
+  }
+});
+
+test("charter: no filled button, outlines with the accent for the main action, 10 px tiles", () => {
+  const card = make("console-card", PS);
+  const css = card.shadowRoot.innerHTML;
+  // Every rule for exactly this selector, joined (".head > .chip" is another rule).
+  const rule = (sel) =>
+    [...css.matchAll(new RegExp(`(?:^|[}\\n])\\s*${sel.replace(/[.()[\]"=]/g, "\\$&")} \\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(";");
+  for (const sel of [".pb, .gb", ".stb", ".chip"]) {
+    assert.match(rule(sel), /background: transparent/, sel);
+    assert.match(rule(sel), /border: 1px solid color-mix\(in srgb, var\(--primary-text-color, #212121\) 18%, transparent\)/, sel);
+  }
+  const main = rule('.pb, .gb[aria-pressed="true"]');
+  assert.match(main, /border-color: color-mix\(in srgb, var\(--c\) 60%, transparent\)/);
+  assert.doesNotMatch(main, /background/);
+  assert.match(rule(".pb, .gb"), /border-radius: 18px/);
+  assert.match(rule(".xt"), /border-radius: 10px/);
+});
+
 test("editors: defaults stay out of the YAML, every field has a label", () => {
   const flat = (schema) => schema.flatMap((f) => (f.schema ? flat(f.schema) : [f]));
   for (const tag of ["console-card", "console-mini-card"]) {

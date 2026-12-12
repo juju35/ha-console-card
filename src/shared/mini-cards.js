@@ -9,7 +9,7 @@
 import { pickerDefine } from "./card-picker.js";
 import { RC_VERSION } from "./core.js";
 import { rcOutside, rcUnzoom, rcZoomClick, rcZoomIcon, watchOutside } from "./overviews.js";
-import { rcBindNav, rcEsc, rcLang, rcMemo, rcMoreInfo, rcT } from "./helpers.js";
+import { rcBindNav, rcEsc, rcLang, rcLoadedTexts, rcMemo, rcMoreInfo, rcT } from "./helpers.js";
 import { RC_BASE_STYLES, RC_MINI_STYLES } from "./common-styles.js";
 
 export const rcMini = (Base, tag, styles, { alertsOnly = false } = {}) =>
@@ -214,9 +214,18 @@ export const rcEditor = ({ card, helpers, schema, autos = {} }) => {
         for (const [k, auto] of Object.entries(autos)) data[k] ??= auto(h, this._config);
         return data;
       });
-      this._form.schema = rcMemo(memo, "schema", [lang, this._config, h.entities, h.devices, h.areas], () =>
+      // The language's translations count too: until its file has loaded (scripts/i18n-split.mjs) a language reads
+      // the English texts, and the redraw that follows gives the same config again. A new schema, and new label and
+      // helper functions, then set the form's option lists and field names again in the language.
+      const loaded = rcLoadedTexts(i18n, lang);
+      const before = memo.schema?.value;
+      this._form.schema = rcMemo(memo, "schema", [lang, loaded, this._config, h.entities, h.devices, h.areas], () =>
         schema(lang, h, this._config),
       );
+      if (before && this._form.schema !== before) {
+        this._form.computeLabel = (s) => rcT(i18n, this._lang, `ed_${s.name}`);
+        this._form.computeHelper = (s) => (helpers.includes(s.name) ? rcT(i18n, this._lang, `ed_${s.name}_helper`) : undefined);
+      }
     }
   };
 };

@@ -581,22 +581,24 @@ export class ConsoleCard extends RcCard {
     .ib:hover { background: var(--cc-track); }
     .ib svg { width: 16px; height: 16px; }
     .sts { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .stb { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: color-mix(in srgb, var(--c) 70%, var(--primary-text-color, #212121));
-           background: color-mix(in srgb, var(--c) 14%, transparent); }
-    .stb:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
-    .stb[aria-disabled="true"] { opacity: .35; cursor: default; background: color-mix(in srgb, var(--c) 14%, transparent); }
+    /* No filled button (ha-* charter): an outline on a see-through face, a light accent face when hovered; the main
+       action of a block (and a pressed toggle) has an accent outline and icon. */
+    .stb { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: transparent; color: var(--primary-text-color);
+           border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+    .stb:not([aria-disabled="true"]):hover { background: color-mix(in srgb, var(--c) 8%, transparent); border-color: color-mix(in srgb, var(--c) 40%, transparent); }
+    .stb[aria-disabled="true"] { opacity: .35; cursor: default; }
     .stb svg { width: 18px; height: 18px; }
     .stv { font-size: 22px; font-weight: 600; color: var(--primary-text-color); font-variant-numeric: tabular-nums; }
     .stn { align-self: center; margin-top: -4px; font-size: 12px; color: var(--secondary-text-color); text-decoration: underline; text-underline-offset: 2px; }
     .stc { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
-            color: color-mix(in srgb, var(--c) 70%, var(--primary-text-color, #212121)); background: color-mix(in srgb, var(--c) 14%, transparent); }
-    .chip:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
+    .chip { display: inline-flex; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 18px; font-size: 13px; font-weight: 500;
+            background: transparent; color: var(--primary-text-color); border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+    .chip:hover { background: color-mix(in srgb, var(--c) 8%, transparent); border-color: color-mix(in srgb, var(--c) 40%, transparent); }
     .ib:focus-visible, .stb:focus-visible, .stn:focus-visible, .chip:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
     .ring { flex: none; width: 72px; height: 72px; }
     .sw .nn { font-size: 20px; }
     .grid { margin-top: 10px; gap: 8px; }
-    .xt { min-width: 0; border-radius: 12px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
+    .xt { min-width: 0; border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 5px;
           background: var(--secondary-background-color, rgba(127,127,127,.08)); }
     .xh { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--c); }
     .xh svg { flex: none; width: 15px; height: 15px; }
@@ -616,13 +618,11 @@ export class ConsoleCard extends RcCard {
     .tg small { font-size: 11px; color: var(--secondary-text-color); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tg-platinum svg { color: #8ea3c8; } .tg-gold svg { color: #d9a21b; } .tg-silver svg { color: #9aa1ad; } .tg-bronze svg { color: #c07a45; }
     .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-    .pb, .gb { all: unset; box-sizing: border-box; cursor: pointer; }
-    .pb { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 500;
-          color: color-mix(in srgb, var(--c) 50%, var(--primary-text-color, #212121)); background: color-mix(in srgb, var(--c) 15%, transparent); }
-    .pb:hover { background: color-mix(in srgb, var(--c) 24%, transparent); }
-    .gb { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
-          color: var(--primary-text-color); background: var(--secondary-background-color, rgba(127,127,127,.1)); }
-    .gb[aria-pressed="true"] { color: color-mix(in srgb, var(--c) 50%, var(--primary-text-color, #212121)); background: color-mix(in srgb, var(--c) 16%, transparent); }
+    .pb, .gb { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border-radius: 18px; font-size: 13px; font-weight: 500;
+               background: transparent; color: var(--primary-text-color); border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }
+    .pb:hover, .gb:hover { background: color-mix(in srgb, var(--c) 8%, transparent); border-color: color-mix(in srgb, var(--c) 40%, transparent); }
+    .pb, .gb[aria-pressed="true"] { border-color: color-mix(in srgb, var(--c) 60%, transparent); color: color-mix(in srgb, var(--c) 40%, var(--primary-text-color, #212121)); }
+    .pb svg, .gb[aria-pressed="true"] svg { color: var(--c); }
     .pb svg, .gb svg { width: 17px; height: 17px; }
     .pb:focus-visible, .gb:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
     .none { margin-top: 10px; padding: 12px; border-radius: 12px; font-size: 13px; color: var(--secondary-text-color);
