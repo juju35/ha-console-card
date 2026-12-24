@@ -86,8 +86,10 @@ export const launch = () =>
 // A page ready to host a card: theme variables, the <ha-*> stand-ins and the card bundle loaded.
 // A new page per shot: the card's script declares top-level names, which cannot be evaluated twice in one page.
 // `ws`: a recorder mock, as script source defining window.__ws (the card's hass.callWS).
-export const openPage = async (browser, { theme, width, icons = {}, label = "", ws = "" }) => {
+export const openPage = async (browser, { theme, width, icons = {}, label = "", ws = "", now = null }) => {
   const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 1000, height: 2000 } });
+  // `now`: the page's date, stopped there (its timers go on).
+  if (now) await page.clock.setFixedTime(now);
   page.on("pageerror", (err) => console.error(`pageerror${label ? ` (${label})` : ""}: ${err.message}`));
   await page.setContent(pageHtml(theme, width));
   await page.addScriptTag({ content: haElements(icons) + ws });
@@ -164,14 +166,14 @@ export const writeIfChanged = async (page, path, png) => {
 
 // Renders each shot of `shots` ({ file, theme, ... }) into screenshots/<prefix>-<file>.png.
 // `setup(shot, lang)` returns { hass, config, open? } for that shot; every shot is in English.
-export const shoot = async ({ prefix, tag, shots, setup, icons = [], ws = "" }) => {
+export const shoot = async ({ prefix, tag, shots, setup, icons = [], ws = "", now = null }) => {
   const iconMap = iconsFor(icons);
   const browser = await launch();
   for (const s of shots) {
     const lang = "en";
     const width = widthFor(tag, s);
     const { hass, config, open } = setup(s, lang);
-    const page = await openPage(browser, { theme: s.theme, width, icons: iconMap, label: `${prefix}-${s.file}`, ws });
+    const page = await openPage(browser, { theme: s.theme, width, icons: iconMap, label: `${prefix}-${s.file}`, ws, now });
     await mountCard(page, { tag, hass, config, dark: s.theme === "dark", open });
     await page.waitForTimeout(400);
     const out = `screenshots/${prefix}-${s.file}.png`;

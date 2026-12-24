@@ -7,7 +7,7 @@ import { CC_COLLECTION_STYLES, ccCartridge, ccColBind, ccCollection, ccGames } f
 export class ConsoleCard extends RcCard {
   static tag = "console-card";
   static i18n = CC_I18N;
-  static defaults = { illustration: true, illustration_theme: "auto", animations: true, show_trophies: true, show_controls: true, show_play_time: true, show_collection: true, bonus_minutes: 15 };
+  static defaults = { illustration: true, illustration_theme: "auto", animations: true, show_trophies: true, show_controls: true, show_play_time: true, show_power_history: true, show_collection: true, bonus_minutes: 15 };
 
   // The console most likely to be looked at: the one playing, else the first one of the home.
   static getStubConfig(hass) {
@@ -73,15 +73,18 @@ export class ConsoleCard extends RcCard {
   _collect() {
     const h = this._hass;
     const c = this._config;
-    const id = this._entityId();
+    const main = this._entityId();
+    // Several accounts on one console (`accounts`, their media players): the one playing is shown.
+    const players = [main, ...[c.accounts || []].flat()].filter(Boolean);
+    const id = players.find((p) => h.states[p]?.state === "playing") || main;
     const anchor = id ? h.states[id] : undefined;
     // The roles read the states too (an entity without a state yet is skipped): found again when what they read of
     // them changes (ccFindKey), not on every state change.
-    const e = rcMemo((this._memo ||= {}), "find", [id, c.entities, c.power, h.entities, h.devices, ccFindKey(h, id)], () => ccFind(h, id, { ...(c.power ? { power: c.power } : {}), ...(c.entities || {}) }));
+    const e = rcMemo((this._memo ||= {}), "find", [id, c.entities, c.power, c.power_state, h.entities, h.devices, ccFindKey(h, id)], () => ccFind(h, id, { ...(c.power ? { power: c.power } : {}), ...(c.power_state ? { power_state: c.power_state } : {}), ...(c.entities || {}) }));
     const st = (role) => (e[role] ? h.states[e[role]] : undefined);
     const ok = (s) => s && !rcUnavailable(s);
     const platform = e.platform;
-    const dev = h.devices?.[e.device];
+    const dev = h.devices?.[id === main ? e.device : ccDeviceOf(h, main)];
     const media = st("media");
     const power = st("power");
     const act = st("activity");
@@ -93,6 +96,9 @@ export class ConsoleCard extends RcCard {
     let cover = null;
     let since = null;
     let app = false;
+    // The console's real state (`power_state`): true, false, or null when it does not answer.
+    const real = platform === "playstation" || platform === "xbox" ? st("power_state") : undefined;
+    const awake = real ? ccPowerOn(real.state) : undefined;
     if (platform === "switch") {
       const max = num(st("max_screentime"));
       const left = num(st("time_remaining"));
@@ -109,6 +115,13 @@ export class ConsoleCard extends RcCard {
       else if (mediaOn === "on" || power?.state === "on" || actState === "idle") state = "online";
       else if (mediaOn === "off" || mediaOn === "idle" || mediaOn === "standby" || power?.state === "off" || actState === "none" || actState === "standby") state = "standby";
       else state = "offline";
+      // The real state wins over the account's: off, whatever game the account still reports; on, even when it reports
+      // none. When the console does not answer, only a game being played says that it is on.
+      if (real) {
+        if (awake === false) state = "standby";
+        else if (state !== "playing") state = awake ? "online" : "offline";
+        if (!awake) app = false;
+      }
       const np = st("now_playing");
       title = state === "playing" || app ? pa.media_title || act?.attributes.title_name || (ok(np) ? np.state : null) : null;
       if (title === "Home") title = null;
@@ -123,7 +136,10 @@ export class ConsoleCard extends RcCard {
     const np = st("now_playing");
     const npa = ok(np) ? np.attributes : {};
     const powerId = ok(power) && /^(switch|remote|input_boolean)\./.test(power.entity_id) ? power.entity_id : null;
-    const playTime = c.show_play_time === false ? null : c.play_time ? ccMinutes(h.states[c.play_time]) : platform === "switch" ? null : this._playedToday(e, platform, state);
+    const playTime = c.show_play_time === false ? null : c.play_time ? ccMinutes(h.states[c.play_time]) : platform === "switch" ? null : this._playedToday(e, platform, state, players.slice(1).length ? players : []);
+    const log = real && c.show_power_history !== false ? this._powerLog(real) : null;
+    const onFrom = awake ? (log?.since ?? new Date(real.last_changed).getTime()) : null;
+    const account = players.length > 1 ? (ok(st("online_id")) ? st("online_id").state : h.devices?.[h.devices?.[e.device]?.via_device_id]?.name) : null;
     const total = num(st("total_storage"));
     const free = num(st("free_storage"));
     return {
@@ -140,6 +156,12 @@ export class ConsoleCard extends RcCard {
       title,
       cover,
       since,
+      account: account || null,
+      // The console's real state, the minutes since it was turned on and its time on over seven days
+      realId: real ? real.entity_id : null,
+      awake,
+      onFor: onFrom != null && !Number.isNaN(onFrom) ? Math.max(0, (Date.now() - onFrom) / 60000) : null,
+      log,
       lastAt: lastAt && !Number.isNaN(lastAt.getTime()) ? lastAt : null,
       playTime,
       // PlayStation Network
@@ -185,14 +207,16 @@ export class ConsoleCard extends RcCard {
 
   // Today's play time (minutes), counted from the history since midnight (PlayStation, Xbox): asked again when the
   // day, the entities or the state change, or after CC_PLAYED_TTL; while it plays, the minutes since then are added.
-  _playedToday(e, platform, state) {
+  // `players`: the media players of several accounts, all counted (overlapping times once).
+  _playedToday(e, platform, state, players = []) {
     const h = this._hass;
     if (typeof h.callWS !== "function") return null;
     const ids = Object.fromEntries(["media", "activity"].filter((r) => e[r]).map((r) => [r, e[r]]));
+    for (const [i, p] of players.entries()) if (p.startsWith("media_player.") && !Object.values(ids).includes(p)) ids[`account_${i}`] = p;
     if (!Object.keys(ids).length) return null;
     const day = new Date();
     day.setHours(0, 0, 0, 0);
-    const key = `${Object.values(ids).join(",")}|${day.getTime()}`;
+    const key = `${Object.values(ids).sort().join(",")}|${day.getTime()}`;
     const now = Date.now();
     const p = this._played;
     if (!p || p.key !== key || p.state !== state || now - p.at > CC_PLAYED_TTL) this._askPlayed(ids, platform, key, state, day.getTime(), now);
@@ -225,6 +249,45 @@ export class ConsoleCard extends RcCard {
       .catch(() => {});
   }
 
+  // The console's time on over seven days, today included, from the history of its real state: asked again when the day,
+  // the entity or its state change, or after CC_PLAYED_TTL; in between, the session under way goes on.
+  _powerLog(real) {
+    const h = this._hass;
+    if (typeof h.callWS !== "function") return null;
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - 6 + i);
+      return d.getTime();
+    });
+    const key = `${real.entity_id}|${days[0]}`;
+    const now = Date.now();
+    const p = this._power7;
+    if (!p || p.key !== key || p.state !== real.state || now - p.at > CC_PLAYED_TTL) {
+      const ask = (this._power7 = { key, state: real.state, at: now, rows: p?.key === key ? p.rows : null });
+      h.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(days[0]).toISOString(),
+        end_time: new Date(now).toISOString(),
+        entity_ids: [real.entity_id],
+        include_start_time_state: true,
+        significant_changes_only: false,
+        minimal_response: true,
+        no_attributes: true,
+      })
+        .then((hist) => {
+          if (this._power7 !== ask) return;
+          ask.rows = hist?.[real.entity_id] || [];
+          this._render();
+        })
+        .catch(() => {});
+    }
+    // The recorder writes a few seconds late: the state of the moment ends the list.
+    const rows = this._power7.rows || [];
+    const live = { s: real.state, lu: new Date(real.last_changed).getTime() / 1000 };
+    return { from: days, ...ccPowerLog(rows.length && rows.at(-1).s !== live.s ? [...rows, live] : rows, days, now) };
+  }
+
   _dark() {
     return !!this._hass.themes?.darkMode;
   }
@@ -255,6 +318,8 @@ export class ConsoleCard extends RcCard {
   // The status: the state's name; a Switch online says how much time is left.
   _status(m) {
     if (m.platform === "switch" && m.state === "online") return m.max != null && m.max < 0 ? this._t("no_limit") : m.left != null ? this._t("left", { t: this._dur(m.left) }) : this._t("st_online");
+    // *On*, not *Online*: the console's real state, not the account's.
+    if (m.state === "online" && m.awake) return this._t("on");
     return this._t(`st_${m.state}`);
   }
 
@@ -353,11 +418,13 @@ export class ConsoleCard extends RcCard {
       const used = m.used != null ? `${this._dur(m.used)}${limit ? ` ${this._t("of_limit", { t: this._dur(limit) })}` : ""}` : "";
       return `<button class="np sw" data-k="now" title="${rcEsc(this._t("screen_today"))}"${this._stCan(m) ? ' aria-expanded="false"' : ""}>${ring}<span class="nt"><span class="nl">${rcEsc(this._t("screen_today"))}</span><span class="nn">${rcEsc(used || "—")}</span><span class="ns">${rcEsc(big)}</span></span></button>`;
     }
+    if (m.state === "online" && m.awake && !m.app)
+      return `<button class="np idle" data-k="now"><span class="nt"><span class="nl">${rcEsc(this._t("on_title"))}</span>${m.onFor != null ? `<span class="ns">${rcEsc(this._t("since", { d: this._dur(m.onFor) }))}</span>` : ""}</span></button>`;
     if (m.state !== "playing" && !m.app) {
       const line = m.state === "offline" || m.state === "standby" ? (m.lastAt ? this._t("last_seen", { d: this._ago(m.lastAt) }) : "") : m.platform === "retro" ? "" : this._t("home_screen");
       return `<button class="np idle" data-k="now"><span class="nt"><span class="nl">${rcEsc(this._t("not_playing"))}</span>${line ? `<span class="ns">${rcEsc(line)}</span>` : ""}</span></button>`;
     }
-    const meta = m.app ? this._t("in_app") : [m.since != null ? this._t("since", { d: this._dur(m.since) }) : null, m.genre].filter(Boolean).join(" · ");
+    const meta = m.app ? this._t("in_app") : [m.since != null ? this._t("since", { d: this._dur(m.since) }) : null, m.genre, m.account].filter(Boolean).join(" · ");
     const art = m.cover
       ? `<img class="cv" src="${rcEsc(m.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer"/>`
       : m.platform === "retro"
@@ -407,6 +474,29 @@ export class ConsoleCard extends RcCard {
     return `<div class="xt${cls}"><span class="xh">${icon ? ccIcon(CC_SVG[icon]) : ""}<span class="xl">${rcEsc(this._t(label))}</span></span><span class="xv">${rcEsc(value)}${unit ? `<small>${rcEsc(unit)}</small>` : ""}</span>${sub ? `<span class="xs">${rcEsc(sub)}</span>` : ""}</div>`;
   }
 
+  // The console's time on, by its real state: the session under way, today, and seven days in bars (a dashed one: a day
+  // the history says nothing of). A tap opens the entity's dialog.
+  _onTime(m) {
+    if (!m.log) return "";
+    const top = Math.max(60, ...m.log.days.map((n) => n ?? 0));
+    const day = (t, weekday) => {
+      try {
+        return new Intl.DateTimeFormat(this._lang(), { weekday }).format(t);
+      } catch {
+        return "";
+      }
+    };
+    const said = (n) => (n == null ? this._t("on_no_data") : this._dur(n));
+    const stats = [...(m.onFor != null ? [["on_session", m.onFor]] : []), ["on_today", m.log.today], ["on_week", m.log.week]].map(([k, n]) => [this._t(k), n == null ? "—" : this._dur(n)]);
+    const bars = m.log.days.map((n, i) => {
+      const t = m.log.from[i];
+      const cls = `${n == null ? " nd" : ""}${i === 6 ? " td" : ""}`;
+      return `<span class="ob${cls}" title="${rcEsc(`${day(t, "long")} · ${said(n)}`)}"><span class="ot"><i style="height:${n == null ? 100 : Math.round((n / top) * 100)}%"></i></span><small>${rcEsc(day(t, "narrow"))}</small></span>`;
+    });
+    const label = [this._t("ed_show_power_history"), ...stats.map((s) => s.join(" ")), ...m.log.days.map((n, i) => `${day(m.log.from[i], "long")} ${said(n)}`)].join(", ");
+    return `<button class="on7" data-k="on7" aria-label="${rcEsc(label)}"><span class="nl">${rcEsc(this._t("ed_show_power_history"))}</span><span class="os">${stats.map(([k, v]) => `<span><b>${rcEsc(v)}</b><small>${rcEsc(k)}</small></span>`).join("")}</span><span class="obs">${bars.join("")}</span></button>`;
+  }
+
   // The account's trophies, by grade (PlayStation).
   _trophies(m) {
     if (this._config.show_trophies === false || m.platform !== "playstation" || !m.trophies.some(([, n]) => n != null)) return "";
@@ -425,7 +515,7 @@ export class ConsoleCard extends RcCard {
     const now = m.none ? "" : this._nowRow(m);
     // Redrawn only when something shown changes (the session's minutes included): a reading that is the same on
     // screen must not rebuild the card (and restart the TV's light).
-    const parts = [m.none, m.raw, m.name, m.sub, status, now, tiles, this._trophies(m), m.state, m.model, m.cover, m.powerId, m.powerOn, m.mediaId, m.suspendId, m.suspended, dark, banner, night, this._stOpen, this._stVal, m.maxRange, this._bonusList(), m.collection, m.current, this._col];
+    const parts = [m.none, m.raw, m.name, m.sub, status, now, tiles, this._onTime(m), this._trophies(m), m.state, m.model, m.cover, m.powerId, m.powerOn, m.mediaId, m.suspendId, m.suspended, dark, banner, night, this._stOpen, this._stVal, m.maxRange, this._bonusList(), m.collection, m.current, this._col];
     if (!this._changed(parts)) return;
     const head = banner
       ? this._banner(m, m.sub ? `<div class="subt">${rcEsc(m.sub)}</div>` : "", night, status)
@@ -448,7 +538,7 @@ export class ConsoleCard extends RcCard {
     const m = this._items;
     if (!m || m.none) return "";
     if (m.platform === "retro") return ccCollection(this, m);
-    const tro = this._trophies(m);
+    const tro = this._onTime(m) + this._trophies(m);
     if (!this._canAct(m)) return tro;
     const on = CC_ACTIVE.includes(m.state);
     const out = [];
@@ -555,6 +645,7 @@ export class ConsoleCard extends RcCard {
       });
     const info = () => rcMoreInfo(this, m.mediaId || m.ids.activity || m.ids.time_remaining || m.id);
     on(".np", () => (this._stCan(m) ? this._stToggle(true) : info()));
+    on(".on7", () => rcMoreInfo(this, m.realId));
     on(".st-info", () => {
       this._stToggle(false);
       info();
@@ -663,6 +754,21 @@ export class ConsoleCard extends RcCard {
     .tg b { font-size: 15px; font-weight: 600; color: var(--primary-text-color); }
     .tg small { font-size: 11px; color: var(--secondary-text-color); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tg-platinum svg { color: #8ea3c8; } .tg-gold svg { color: #d9a21b; } .tg-silver svg { color: #9aa1ad; } .tg-bronze svg { color: #c07a45; }
+    /* The console's time on: the session, today and seven days, then a bar a day, today's in full colour. */
+    .on7 { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 8px; padding: 10px 12px;
+           border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,.08)); }
+    .on7:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    .os { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+    .os > span { display: flex; flex-direction: column; min-width: 0; }
+    .os b { font-size: 17px; font-weight: 500; line-height: 1.2; color: var(--primary-text-color); }
+    .os small, .ob small { font-size: 11px; color: var(--secondary-text-color); }
+    .obs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .ob { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+    .ot { display: flex; align-items: flex-end; width: 100%; height: 44px; }
+    .ot i { box-sizing: border-box; display: block; width: 100%; min-height: 2px; border-radius: 4px; background: color-mix(in srgb, var(--p) 45%, transparent); }
+    .ob.td i { background: var(--p); }
+    .ob.td small { font-weight: 600; color: var(--primary-text-color); }
+    .ob.nd i { background: none; border: 1px dashed color-mix(in srgb, var(--primary-text-color, #212121) 25%, transparent); }
     .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
     .pb, .gb { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border-radius: 18px; font-size: 13px; font-weight: 500;
                background: transparent; color: var(--primary-text-color); border: 1px solid color-mix(in srgb, var(--primary-text-color, #212121) 18%, transparent); }

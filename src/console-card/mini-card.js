@@ -22,6 +22,7 @@ export class ConsoleMiniCard extends rcMini(
     if (m.platform === "switch") return [m.used != null ? this._dur(m.used) : null, m.extended ? `+${this._dur(m.extended)}` : null];
     if (m.state === "playing") return [m.title, m.since != null ? this._dur(m.since) : null];
     if (m.app) return [m.title];
+    if (m.state === "online" && m.awake) return [m.onFor != null ? this._t("since", { d: this._dur(m.onFor) }) : null];
     return [m.state === "standby" || m.state === "offline" ? (m.lastAt ? this._t("last_seen", { d: this._ago(m.lastAt) }) : null) : m.platform === "retro" ? null : this._t("home_screen")];
   }
 
@@ -53,7 +54,7 @@ export class ConsoleMiniCard extends rcMini(
 export const ConsoleMiniCardEditor = rcEditor({
   card: ConsoleMiniCard,
   helpers: CC_HELPERS,
-  schema: ccSchema(["show_title", "illustration", "animations", "show_trophies", "show_play_time", "show_controls", "show_collection", "zoom"]),
+  schema: ccSchema(["show_title", "illustration", "animations", "show_trophies", "show_play_time", "show_power_history", "show_controls", "show_collection", "zoom"]),
 });
 
 rcRegister(

@@ -1,6 +1,6 @@
 {
   "name": "ha-console-card",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "An illustrated Lovelace card for Home Assistant's game consoles: PlayStation, Xbox, Nintendo Switch and retro consoles, the game being played, trophies or Gamerscore, screen time, power and bonus time.",
   "repository": {
     "type": "git",

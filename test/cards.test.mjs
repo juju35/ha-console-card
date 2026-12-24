@@ -19,6 +19,7 @@ const make = (tag, config, hass = makeHass()) => {
   card.hass = hass;
   return card;
 };
+const sinceMidnight = () => (Date.now() - new Date().setHours(0, 0, 0, 0)) / 60000;
 const click = (card, sel) => card._nodes[sel].listeners.click({ stopPropagation() {} });
 const PS = { entity: "media_player.playstation_5" };
 const XBOX = { entity: "media_player.xbox_series_x" };
@@ -282,8 +283,9 @@ test("play time today: a sensor in its unit, else counted from the history, over
   assert.deepEqual(json(asked[0].entity_ids), ["media_player.playstation_5", "sensor.ps5_activity"]);
   assert.equal(asked[0].no_attributes, true);
   await new Promise((r) => setTimeout(r, 0));
-  assert.ok(Math.abs(card._items.playTime - 60) < 1);
-  assert.match(card.shadowRoot.innerHTML, /Played today.*1 h/s);
+  // Run in the first hour of the day: only the minutes since midnight count.
+  assert.ok(Math.abs(card._items.playTime - Math.min(60, sinceMidnight())) < 1);
+  assert.match(card.shadowRoot.innerHTML, /Played today/);
   card.hass = h;
   assert.equal(asked.length, 1, "not asked again on each update");
   // The Switch's own screen time is on its ring: no history asked.
@@ -837,8 +839,8 @@ test("retro: today's play time from the history, as for PlayStation and Xbox", a
   const card = make("console-card", RETRO, h);
   assert.deepEqual(json(asked[0].entity_ids), ["media_player.super_nintendo"]);
   await new Promise((r) => setTimeout(r, 0));
-  assert.ok(Math.abs(card._items.playTime - 20) < 1);
-  assert.match(card.shadowRoot.innerHTML, /Played today.*20 min/s);
+  assert.ok(Math.abs(card._items.playTime - Math.min(20, Math.max(0, sinceMidnight() - 10))) < 1);
+  assert.match(card.shadowRoot.innerHTML, /Played today/);
 });
 
 test("retro: the illustration draws a console by kind, a handheld for the portable kinds", () => {
@@ -916,4 +918,102 @@ test("retro: the editor texts name the retro consoles, in every language", () =>
   assert.match(cc.CC_I18N.en.ed_power_helper, /retro console's switch is found on its own/);
   assert.match(cc.CC_I18N.en.ed_play_time_helper, /counted from the history \(PlayStation, Xbox, retro console\)/);
   assert.match(cc.CC_I18N.fr.ed_power_helper, /console rétro est trouvé tout seul/);
+});
+
+const withRemote = (remote, opts = {}) => makeHass({ mqtt: false, remote, ...opts });
+
+test("PS5 Remote Play: found beside the PSN console, or alone; not for a PS4, by name among several", () => {
+  const h = withRemote("on");
+  const found = cc.ccFind(h, "media_player.playstation_5");
+  assert.equal(found.power_state, "switch.ps5");
+  assert.equal(found.power, "switch.ps5", "it turns the console on and off");
+  assert.equal(cc.ccFind(withRemote("on", { mqtt: true }), "media_player.playstation_5").power, "switch.ps5_power", "PS5-MQTT keeps the power button");
+  const alone = withRemote("on", { psn: false });
+  assert.ok(cc.ccConsoles(alone).includes("switch.ps5"));
+  assert.ok(!cc.ccConsoles(h).includes("switch.ps5"));
+  assert.equal(make("console-card", { entity: "switch.ps5" }, alone)._items.state, "online");
+  const ps4 = { ...h, devices: { ...h.devices, ps5: { name: "PlayStation 4", model: "PlayStation 4" } } };
+  assert.equal(cc.ccFind(ps4, "media_player.playstation_5").power_state, undefined);
+  const two = {
+    ...h,
+    entities: { ...h.entities, "switch.den": { entity_id: "switch.den", device_id: "den", platform: "ps5_remoteplay" } },
+    states: { ...h.states, "switch.den": st("switch.den", "off") },
+    devices: { ...h.devices, den: { name: "PlayStation 5", model: "PlayStation 5" } },
+  };
+  assert.equal(cc.ccFind(two, "media_player.playstation_5").power_state, "switch.den");
+});
+
+test("the real state wins over the account's: on without a game, off despite one, no answer", () => {
+  const card = (remote, ps, config = {}) => make("console-card", { ...PS, ...config }, withRemote(remote, { ps }));
+  const on = card("on", "off");
+  assert.equal(on._items.state, "online");
+  assert.match(on.shadowRoot.innerHTML, /Console on.*For 35 min/s);
+  assert.doesNotMatch(on.shadowRoot.innerHTML, /Home screen|>Online</);
+  assert.equal(card("on", "playing")._items.state, "playing");
+  const off = card("off", "playing");
+  assert.equal(off._items.state, "standby");
+  assert.equal(off._items.title, null, "a game the account still reports is not shown");
+  assert.equal(card("unavailable", "on")._items.state, "offline");
+  assert.equal(card("unavailable", "playing")._items.state, "playing");
+  // Any entity as the real state; without one, nothing changes.
+  const h = makeHass({ ps: "on" });
+  h.states["sensor.console"] = st("sensor.console", "rest");
+  assert.equal(make("console-card", { ...PS, power_state: "sensor.console" }, h)._items.state, "standby");
+  assert.doesNotMatch(make("console-card", PS, h).shadowRoot.innerHTML, /class="on7"/);
+  assert.match(make("console-mini-card", PS, withRemote("on", { ps: "off" })).shadowRoot.innerHTML, /For 35 min/);
+});
+
+test("time on: by day, a restart within the session, a day without data, no game time", async () => {
+  const D = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
+  const row = (s, t) => ({ s, lu: t / 1000 });
+  const days = [10, 11, 12, 13, 14, 15, 16].map((d) => D(d));
+  const rows = [
+    row("off", D(11)), row("on", D(11, 23)), row("off", D(12, 1)),
+    row("unavailable", D(13)), row("off", D(14)),
+    row("on", D(16, 18)), row("unavailable", D(16, 19)), row("on", D(16, 19, 5)),
+  ];
+  const log = cc.ccPowerLog(rows, days, D(16, 20));
+  assert.deepEqual(json(log.days), [null, 60, 60, null, 0, 0, 120], "midnight splits a session; no record or no answer: no data");
+  assert.equal(log.week, 240);
+  assert.equal(log.since, D(16, 18), "the restart does not cut the session");
+  const cut = cc.ccPowerLog([row("on", D(16, 10)), row("unavailable", D(16, 11)), row("on", D(16, 13))], days, D(16, 14));
+  assert.equal(cut.today, 120, "a long silence is not time on");
+  assert.equal(cut.since, D(16, 13));
+  assert.deepEqual(json(cc.ccPowerLog([], days, D(16, 20))), { days: [null, null, null, null, null, null, null], today: null, week: null, since: null });
+
+  const asked = [];
+  const h = withRemote("on", { ps: "off" });
+  h.callWS = async (msg) => (asked.push(msg), h.__history);
+  const card = make("console-card", PS, h);
+  const week = asked.find((m) => m.entity_ids.includes("switch.ps5"));
+  assert.deepEqual(json(week.entity_ids), ["switch.ps5"]);
+  await new Promise((r) => setTimeout(r, 0));
+  const html = card.shadowRoot.innerHTML;
+  assert.equal(html.match(/class="ob[ "]/g).length, 7);
+  assert.match(html, /Session/);
+  assert.ok(!asked.some((m) => m !== week && m.entity_ids.includes("switch.ps5")), "time on is not play time");
+  const n = asked.length;
+  card.hass = h;
+  assert.equal(asked.length, n, "not asked again on each update");
+  assert.doesNotMatch(make("console-card", { ...PS, show_power_history: false }, h).shadowRoot.innerHTML, /class="on7"/);
+  // A history that says nothing: seven dashed days, not seven days at zero.
+  const empty = make("console-card", PS, { ...h, callWS: async () => ({}) });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(empty.shadowRoot.innerHTML.match(/class="ob nd/g).length, 7);
+  // Never a call that could wake the console.
+  assert.equal(h.calls.length, 0);
+});
+
+test("several accounts: the one playing is shown, the console keeps its name, both count", () => {
+  const h = withRemote("on", { ps: "off" });
+  h.entities["media_player.second"] = { entity_id: "media_player.second", device_id: "ps5b", platform: "playstation_network" };
+  h.states["media_player.second"] = st("media_player.second", "playing", { media_title: "Moon Quest" });
+  h.devices = { ...h.devices, ps5b: { name: "Second PS5", model: "PlayStation 5", via_device_id: "psn2" }, psn2: { name: "Guest" } };
+  const asked = [];
+  h.callWS = async (m) => (asked.push(m), {});
+  const card = make("console-card", { ...PS, accounts: ["media_player.second"] }, h);
+  assert.equal(card._items.title, "Moon Quest");
+  assert.equal(card._items.name, "PlayStation 5");
+  assert.match(card.shadowRoot.innerHTML, /Guest/);
+  assert.ok(asked.some((m) => ["media_player.playstation_5", "media_player.second"].every((e) => m.entity_ids.includes(e))));
 });

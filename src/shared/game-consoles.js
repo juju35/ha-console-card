@@ -1,6 +1,6 @@
 // ── Game consoles ────────────────────────────────────────────────────────────
 // A console is the media player of the PlayStation Network or Xbox integration, the power switch or activity sensor of
-// a PS5-MQTT console, a Nintendo Switch of the Nintendo Switch Parental Controls integration, or a retro console (one
+// a PS5-MQTT console, the power switch of a PS5 Remote Play console, a Nintendo Switch of the Nintendo Switch Parental Controls integration, or a retro console (one
 // device and one media player each) of the retro_consoles integration. The other entities
 // that complete it (the account's trophies or Gamerscore, the storage, the screen time…) are found by their
 // translation key, on the console's device, its account's device or the integration's other devices; when the
@@ -10,7 +10,7 @@ import { rcPerRegistry } from "./core.js";
 import { rcUnavailable } from "./helpers.js";
 
 // The integrations, by registry platform.
-export const CC_PLATFORMS = { playstation_network: "playstation", xbox: "xbox", nintendo_parental_controls: "switch", retro_consoles: "retro" };
+export const CC_PLATFORMS = { playstation_network: "playstation", xbox: "xbox", nintendo_parental_controls: "switch", retro_consoles: "retro", ps5_remoteplay: "playstation" };
 // PS5-MQTT (an add-on publishing over MQTT): a console by its name, model or manufacturer.
 export const CC_PS_NAME = /ps5|ps4|playstation|sony/i;
 
@@ -58,8 +58,12 @@ export const ccMqttRole = (hass, id) => {
   return undefined;
 };
 
+// The PS5 Remote Play switches: the console's real state, asked on the local network (on: awake, off: rest mode,
+// unavailable: unplugged or off the network).
+export const ccRemotePlay = (hass) => (ccPlatformEntities(hass).ps5_remoteplay || []).filter((id) => id.startsWith("switch.") && hass.states[id]);
+
 // The consoles of the home, one entity each, playing first: the PlayStation, Xbox and retro media players, the PS5-MQTT
-// consoles that no media player stands for, then the Nintendo Switches (one per device).
+// (else PS5 Remote Play) consoles that no media player stands for, then the Nintendo Switches (one per device).
 export const ccConsoles = (hass) => {
   const players = Object.keys(hass.entities || {}).filter((id) => id.startsWith("media_player.") && ["playstation", "xbox", "retro"].includes(ccPlatformOf(hass, id)));
   const mqtt = (ccPlatformEntities(hass).mqtt || []).filter((id) => ccMqttRole(hass, id) === "power");
@@ -71,7 +75,7 @@ export const ccConsoles = (hass) => {
     seen.add(dev);
     switches.push(id);
   }
-  const all = [...players, ...(players.some((id) => ccPlatformOf(hass, id) === "playstation") ? [] : mqtt), ...switches].filter((id) => hass.states[id]);
+  const all = [...players, ...(players.some((id) => ccPlatformOf(hass, id) === "playstation") ? [] : mqtt.length ? mqtt : ccRemotePlay(hass)), ...switches].filter((id) => hass.states[id]);
   const playing = (id) => (hass.states[id]?.state === "playing" ? 0 : 1);
   return all.map((id, i) => [id, i]).sort((a, b) => playing(a[0]) - playing(b[0]) || a[1] - b[1]).map(([id]) => id);
 };
@@ -165,7 +169,7 @@ export const ccAccount = (hass, id, platform) => {
 };
 
 // The entity of each role for the console `id`: `platform`, `media` (its media player), `power` (a switch or remote
-// turning it on and off), `activity` (PS5-MQTT), `device`, then the platform's roles (CC_ROLES).
+// turning it on and off), `power_state` (its real state: PS5 Remote Play), `activity` (PS5-MQTT), `device`, then the platform's roles (CC_ROLES).
 export const ccFind = (hass, id, overrides = {}) => {
   const platform = id ? ccPlatformOf(hass, id) : undefined;
   const out = { platform };
@@ -205,6 +209,14 @@ export const ccFind = (hass, id, overrides = {}) => {
     out.power = ids.find((e) => ccMqttRole(hass, e) === "power");
     out.activity = ids.find((e) => ccMqttRole(hass, e) === "activity");
   }
+  // PS5 Remote Play: the switch itself, or a PS5's: the only one, else the one of the same name.
+  if (platform === "playstation") {
+    const remotes = ccRemotePlay(hass);
+    const name = (d) => ccNorm(hass.devices?.[d]?.name_by_user || hass.devices?.[d]?.name);
+    const remote = remotes.includes(id) ? id : model !== "ps5" ? undefined : remotes.length === 1 ? remotes[0] : remotes.find((e) => name(ccDeviceOf(hass, e)) === name(device));
+    out.power_state = remote;
+    out.power ||= remote;
+  }
   const acc = ccAccount(hass, id, platform);
   const pool = [...mine, ...(acc && acc !== device ? byDevice[acc] || [] : [])];
   for (const [role, spec] of Object.entries(CC_ROLES[platform])) {
@@ -216,7 +228,7 @@ export const ccFind = (hass, id, overrides = {}) => {
 };
 
 // What ccFind reads from the states, as a string: which of its candidate entities have a state (the console's device,
-// its integration's entities — the account's among them —, the MQTT ones) and, for an Xbox, the title the console
+// its integration's entities — the account's among them —, the MQTT and PS5 Remote Play ones) and, for an Xbox, the title the console
 // plays and its integration's sensors (the account playing it). The card finds the roles again only when it changes,
 // not on every state change of Home Assistant.
 export const ccFindKey = (hass, id) => {
@@ -226,7 +238,7 @@ export const ccFindKey = (hass, id) => {
   const integration = Object.keys(CC_PLATFORMS).find((p) => CC_PLATFORMS[p] === platform);
   const index = ccPlatformEntities(hass);
   const own = ccDeviceEntities(hass)[ccDeviceOf(hass, id)] || [];
-  const ids = [...own, ...(index[integration] || []), ...(platform === "switch" || platform === "retro" ? [] : index.mqtt || [])];
+  const ids = [...own, ...(index[integration] || []), ...(platform === "switch" || platform === "retro" ? [] : index.mqtt || []), ...(platform === "playstation" ? index.ps5_remoteplay || [] : [])];
   let key = platform;
   for (const e of ids) key += hass.states[e] ? "1" : "0";
   if (platform === "xbox") {
@@ -315,4 +327,53 @@ export const ccPlayedMinutes = (hist, ids, platform, from, to) => {
     end = Math.max(end, b);
   }
   return total / 60000;
+};
+
+// Whether a state says the console is on (true), off or in rest mode (false), or nothing of it (null: unavailable,
+// unknown…): a switch, a binary sensor, a media player or a sensor of the power state.
+export const CC_POWER_ON = ["on", "awake", "online", "running", "playing", "paused", "idle", "buffering", "home"];
+export const CC_POWER_OFF = ["off", "standby", "rest", "rest_mode", "sleep", "sleeping", "offline"];
+export const ccPowerOn = (state) => {
+  const s = ccNorm(state);
+  return CC_POWER_ON.includes(s) ? true : CC_POWER_OFF.includes(s) ? false : null;
+};
+
+// The console's time on, from the compressed history of its real state (`rows`): the minutes of each day starting at
+// `days` (ms, the last one today), null for a day the history says nothing of; `week`, their sum; `since`, when the
+// session under way began (ms). A gap without a state (Home Assistant restarting) of CC_POWER_GAP or less between two
+// moments on belongs to the session; a longer one counts as nothing.
+export const CC_POWER_GAP = 600000;
+export const ccPowerLog = (rows, days, to) => {
+  const segs = [];
+  const push = (on, from, end) => {
+    const last = segs.at(-1);
+    if (last?.on === on) last.to = end;
+    else segs.push({ on, from, to: end });
+  };
+  const list = rows || [];
+  const at = (r) => Math.min(to, Math.max(days[0], ((r.lc ?? r.lu) || 0) * 1000));
+  list.forEach((r, i) => {
+    const end = i + 1 < list.length ? at(list[i + 1]) : to;
+    if (end <= at(r)) return;
+    const on = ccPowerOn(r.s);
+    const [before, gap] = segs.slice(-2);
+    if (on && gap?.on === null && before.on && gap.to - gap.from <= CC_POWER_GAP) {
+      segs.pop();
+      before.to = end;
+    } else push(on, at(r), end);
+  });
+  const mins = days.map((from, i) => {
+    const end = days[i + 1] ?? to;
+    let on = 0;
+    let known = 0;
+    for (const s of segs) {
+      const n = Math.min(end, s.to) - Math.max(from, s.from);
+      if (n <= 0 || s.on === null) continue;
+      known += n;
+      if (s.on) on += n;
+    }
+    return known ? on / 60000 : null;
+  });
+  const known = mins.filter((n) => n != null);
+  return { days: mins, today: mins.at(-1), week: known.length ? known.reduce((a, b) => a + b, 0) : null, since: segs.at(-1)?.on ? segs.at(-1).from : null };
 };

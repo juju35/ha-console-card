@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 - 2026-12-25
+
+### Features
+- **Real power state**: the console's own state, apart from the PSN account's (#34). The switch of the [PS5 Remote Play](https://github.com/iharosi/ha-ps5-remoteplay) integration is found on its own; `power_state` takes any other switch, sensor, binary sensor or media player that asks the console on the local network. The card says *On*, *For 35 min*, even when no account reports a game; a console that is off no longer shows the game an account still reports.
+- **Time on**: the session under way, today and the last seven days, with a bar a day, counted from the history of that real state, apart from the play time. A day without data is dashed. `show_power_history: false` hides it.
+- **Several PSN accounts**: `accounts` lists the media players of the other accounts of the console: the one playing is shown, with its name, and all count in the play time of the day.
+
 ## 1.3.0 - 2026-12-24
 
 ### Features

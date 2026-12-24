@@ -2,8 +2,10 @@
 // account's trophies and PlayStation Plus) with its PS5-MQTT power switch, an Xbox Series X (its remote, storage and the
 // account's Gamerscore, a friend's account beside it) and a Nintendo Switch with its parental controls; on demand, a
 // retro console (Retro Consoles integration) and its collection. Neutral names and made-up games only.
-export const st = (entity_id, state, attributes = {}, last_changed = new Date().toISOString()) => ({ entity_id, state, attributes, last_changed });
-const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+// The home's time: the stills set it (console.mjs), so that the seven-day bars never depend on the day they are rendered.
+export const clock = { now: () => Date.now() };
+export const st = (entity_id, state, attributes = {}, last_changed = new Date(clock.now()).toISOString()) => ({ entity_id, state, attributes, last_changed });
+const ago = (min) => new Date(clock.now() - min * 60000).toISOString();
 
 // Covers drawn in SVG (no real game art): a data URL the cards show as the game's picture.
 const cover = (a, b, sun) =>
@@ -25,9 +27,10 @@ export const GAMES = [
   ["Night Tower", ["todo"]],
 ].map(([title, tags], i) => ({ uid: `g${i + 1}`, title, tags }));
 
+// `remote`: the PS5 Remote Play switch (the console's real state: on, off or unavailable), none by default.
 // `retro`: [kind, model, state (playing, on or off)] of the retro console, none by default.
 // `ps`: playing, on, off or unavailable; `xbox`: playing, app, on or off; `left`, `used`, `max` (minutes), `suspend`.
-export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, max = 120, extended = 0, suspend = "off", mqtt = true, psn = true, retro = null } = {}) => {
+export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, max = 120, extended = 0, suspend = "off", mqtt = true, psn = true, remote = null, retro = null } = {}) => {
   const entities = {};
   const states = {};
   const add = (id, device, platform, translation_key, state, attributes = {}, last_changed) => {
@@ -59,6 +62,7 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
       ...(ps === "playing" ? { title_name: "Neon Drift", title_image: COVERS.neon } : {}),
     }, ps === "playing" ? ago(72) : undefined);
   }
+  if (remote) add("switch.ps5", "ps5remote", "ps5_remoteplay", null, remote, { friendly_name: "PS5" }, ago(35));
   const xPlaying = xbox === "playing";
   add("media_player.xbox_series_x", "xsx", "xbox", "xbox", xbox === "app" ? "playing" : xbox, {
     friendly_name: "Xbox Series X",
@@ -103,13 +107,21 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
   // Today's history, as history/history_during_period answers it (times in s), for the cards' play time today: the
   // PlayStation played 20 min a while ago, then the session playing now (on its media player and its PS5-MQTT activity,
   // counted once); the Xbox 50 min earlier on.
-  const t = (min) => (Date.now() - min * 60000) / 1000;
+  const t = (min) => (clock.now() - min * 60000) / 1000;
   const run = (on, ...spans) => spans.flatMap(([a, b]) => [{ s: on, lu: t(a) }, ...(b == null ? [] : [{ s: "off", lu: t(b) }])]);
   const now = ps === "playing" ? [[72]] : [];
   const history = {
     "media_player.playstation_5": [{ s: "off", lu: t(1440) }, ...run("playing", [100, 80], ...now)],
     "sensor.ps5_activity": [{ s: "none", lu: t(1440) }, ...run("playing", [100, 80], ...now)],
     "media_player.xbox_series_x": [{ s: "off", lu: t(1440) }, ...run("playing", [240, 190])],
+    // Its real state over the week: evenings of various lengths, a day unplugged, then the session under way.
+    ...(remote ? { "switch.ps5": [
+      { s: "off", lu: t(6 * 1440 + 1200) },
+      ...run("on", [6 * 1440 + 200, 6 * 1440 + 65], [5 * 1440 + 150, 5 * 1440 + 90], [4 * 1440 + 260, 4 * 1440 + 20]),
+      { s: "unavailable", lu: t(3 * 1440 + 1300) },
+      { s: "off", lu: t(2 * 1440 + 1100) },
+      ...run("on", [2 * 1440 + 180, 2 * 1440 + 75], [1440 + 300, 1440 + 110], [240, 165], ...(remote === "on" ? [[35]] : [])),
+    ] } : {}),
     ...(retro ? { "media_player.retro": [{ s: "off", lu: t(1440) }, ...run("playing", [120, 80], ...(power === "playing" ? [[35]] : []))] } : {}),
   };
   return {
@@ -122,6 +134,7 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
       psn: { name: "Player", model: "PlayStation Network" },
       ps5: { area_id: "living", name: "PlayStation 5", model: "PlayStation 5", via_device_id: "psn" },
       ps5mqtt: { area_id: "living", name: "PS5", model: "PS5", manufacturer: "Sony" },
+      ...(remote ? { ps5remote: { area_id: "living", name: "PS5", model: "PlayStation 5", manufacturer: "Sony Interactive Entertainment" } } : {}),
       xsx: { area_id: "living", name: "Xbox", model: "Xbox Series X" },
       gamer: { name: "Gamer" },
       friend: { name: "Friend" },
@@ -137,6 +150,8 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
 const SCENES = {
   "ps-playing": ["media_player.playstation_5", { ps: "playing" }],
   "ps-standby": ["media_player.playstation_5", { ps: "off" }],
+  // A PS5 with PS5 Remote Play: on while the account reports no game, its time on over seven days.
+  "ps-remote-play": ["media_player.playstation_5", { ps: "off", mqtt: false, remote: "on" }],
   "xbox-playing": ["media_player.xbox_series_x", { xbox: "playing" }, { play_time: "sensor.xbox_play_time_today" }],
   "xbox-online": ["media_player.xbox_series_x", { xbox: "on" }],
   "switch-online": ["sensor.kids_switch_used_screen_time", {}],
