@@ -2,8 +2,8 @@
 // single classic script the card ships as.
 import "./core.js";
 import "./banner.js";
+import "./retro-room.js";
 import "./collection.js";
-import "./themes.js";
 import "./card.js";
 import "./editor.js";
 import "./mini-card.js";

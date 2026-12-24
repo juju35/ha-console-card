@@ -44,8 +44,6 @@ export const load = () => {
     }
     dispatchEvent() {}
   }
-  // The page's head, where the retro themes put their fonts (ccPixelFonts).
-  const head = fakeNode();
   const sandbox = {
     HTMLElement,
     CustomEvent: class {
@@ -57,8 +55,6 @@ export const load = () => {
     console: { info() {} },
     customElements: { get: (t) => registry.get(t), define: (t, c) => registry.set(t, c) },
     document: {
-      head,
-      getElementById: (id) => head.children.find((c) => c.id === id) || null,
       createElement: (t) => (registry.has(t) ? new (registry.get(t))() : fakeNode()),
       addEventListener() {},
       removeEventListener() {},

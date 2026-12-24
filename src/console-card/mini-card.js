@@ -30,21 +30,21 @@ export class ConsoleMiniCard extends rcMini(
     const night = banner && this._night();
     const status = m.none ? "" : this._status(m);
     const chips = m.none ? [] : this._chips(m).filter(Boolean);
-    if (!this._changed(["mini", m.none, m.state, m.name, m.sub, m.model, m.cover, status, chips, banner, night, this._theme(), this._dark()])) return;
+    if (!this._changed(["mini", m.none, m.state, m.name, m.model, m.cover, status, chips, banner, night])) return;
     const chip = (text, dim) => `<button class="r pill${dim ? " dim" : ""}" data-id="${rcEsc(m.mediaId || m.id || "")}" title="${rcEsc(text)}"><span>${rcEsc(text)}</span></button>`;
     const level = m.none ? "standby" : `${m.state} pf-${m.platform}`;
     if (banner) {
       const c = this._config;
       const rest = chips.map((t, i) => chip(t, i > 0)).join("");
       this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
-        <ha-card class="lvl-${level} bn${this._themeClass()}">${this._banner(m, rest ? `<div class="rs">${rest}</div>` : "", night, status, true)}</ha-card>`;
+        <ha-card class="lvl-${level} bn">${this._banner(m, rest ? `<div class="rs">${rest}</div>` : "", night, status)}</ha-card>`;
       const root = this.shadowRoot;
       if (c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
       for (const el of root.querySelectorAll(".r")) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
       this._fitPill();
       return;
     }
-    this._paintMini({ cls: this._themeClass(), level, icon: CC_ICONS[m.platform] || "mdi:gamepad-variant", status, chips: chips.map((t, i) => chip(t, i > 0)).join("") });
+    this._paintMini({ level, icon: CC_ICONS[m.platform] || "mdi:gamepad-variant", status, chips: chips.map((t, i) => chip(t, i > 0)).join("") });
     const title = this.shadowRoot.querySelector(".mini .title");
     if (title) title.textContent = m.name;
   }

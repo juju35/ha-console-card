@@ -1,7 +1,7 @@
 {
   "name": "ha-console-card",
   "version": "1.2.4",
-  "description": "An illustrated Lovelace card for Home Assistant's game consoles: PlayStation, Xbox and Nintendo Switch, the game being played, trophies or Gamerscore, screen time, power and bonus time.",
+  "description": "An illustrated Lovelace card for Home Assistant's game consoles: PlayStation, Xbox, Nintendo Switch and retro consoles, the game being played, trophies or Gamerscore, screen time, power and bonus time.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juju35/ha-console-card.git"
@@ -19,8 +19,6 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@fontsource/pixelify-sans": "^5.3.1",
-    "@fontsource/press-start-2p": "^5.3.1",
     "@mdi/js": "^7.4.47",
     "acorn": "^8.19.0",
     "css-tree": "^3.2.1",

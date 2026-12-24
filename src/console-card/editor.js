@@ -1,5 +1,4 @@
 // ── Editor ───────────────────────────────────────────────────────────────────
-import { CC_LAYOUTS, CC_THEMES } from "./core.js";
 import { ConsoleCard } from "./card.js";
 
 export const ccSchema = (booleans) => (lang, _hass, config) => [
@@ -11,8 +10,6 @@ export const ccSchema = (booleans) => (lang, _hass, config) => [
   // A list of bonus choices is YAML only: the form keeps one number.
   ...(Array.isArray(config?.bonus_minutes) ? [] : [{ name: "bonus_minutes", selector: { number: { min: 5, max: 30, step: 5, mode: "box", unit_of_measurement: "min" } } }]),
   ...rcBooleans(...booleans),
-  { name: "theme", selector: { select: { mode: "dropdown", options: CC_THEMES.map((value) => ({ value, label: rcT(CC_I18N, lang, `ed_look_${value}`) })) } } },
-  { name: "collection_layout", selector: { select: { mode: "dropdown", options: CC_LAYOUTS.map((value) => ({ value, label: rcT(CC_I18N, lang, `ed_layout_${value}`) })) } } },
   {
     name: "illustration_theme",
     selector: { select: { mode: "dropdown", options: ["auto", "day", "night"].map((value) => ({ value, label: rcT(CC_I18N, lang, `ed_theme_${value}`) })) } },

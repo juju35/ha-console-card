@@ -1,8 +1,9 @@
 // ── Banner ───────────────────────────────────────────────────────────────────
 // The illustrated header's room: a corner of the living room, 200 × 80, drawn to the banner's right edge. The wall,
 // a TV stand, the TV, the console beside it (each model drawn: PS5, PS4, Xbox Series X, Series S, One, Switch in its
-// dock, a retro console by kind). While it plays, the TV shows the game's cover (or a picture in the platform's colour),
-// its light breathes on the wall and a gleam crosses its screen; online, the home screen's tiles; in standby, a dark screen. By night, darker.
+// dock). While it plays, the TV shows the game's cover (or a picture in the platform's colour), its light breathes on
+// the wall and a gleam crosses its screen; online, the home screen's tiles; in standby, a dark screen. By night, darker.
+// A retro console has its own corner (retro-room.js).
 // The status pill's place, decided by measurement after each render and each new width (the same rule on every
 // card): on the title row, right after the title, only when the whole title and the pill's whole label fit there;
 // otherwise on its own line under the subtitle (clamped to one line), the title whole on its row (cut only when it
@@ -45,67 +46,11 @@ export const ccPlacePill = (head, row, ground) => {
   }
 };
 
-// The retro consoles, by kind: [shape, body, deck, trim] — a cartridge console, a disc console — or, for the handhelds,
-// [w, h, body, trim]. Families by colour: Nintendo grey and violet, Sega black, Sony grey, the others neutral.
-export const CC_RETRO = {
-  nes: ["cart", "#c9c5b8", "#3a3a3f", "#c2403f"],
-  snes: ["cart", "#c3c5cc", "#8a8d99", "#6b4fa1"],
-  n64: ["cart", "#8f939c", "#3b3e46", "#d94b4b"],
-  gamecube: ["disc", "#6b4fa1", "#3b2d66", "#c9c5ee"],
-  megadrive: ["cart", "#1b1d22", "#0c0d10", "#d9d9de"],
-  mastersystem: ["cart", "#1b1d22", "#0c0d10", "#d94b4b"],
-  saturn: ["disc", "#2a2c33", "#14151a", "#c9ccd4"],
-  dreamcast: ["disc", "#2a2c33", "#14151a", "#e8742c"],
-  ps1: ["disc", "#b3b6bd", "#8b8e96", "#3a3d46"],
-  ps2: ["disc", "#4a4d56", "#2a2c33", "#9aa1ad"],
-  pcengine: ["cart", "#e8e9ec", "#b5b8c0", "#d94b4b"],
-  neogeo: ["cart", "#2a2c33", "#14151a", "#d9a21b"],
-  atari2600: ["cart", "#2a2018", "#14100c", "#a87849"],
-  other: ["cart", "#9aa0aa", "#5c616c", "#7a808c"],
-  gameboy: [18, 28, "#c4c7b8", "#6b4fa1"],
-  gba: [30, 17, "#6b4fa1", "#d9d6ee"],
-  ds: [22, 30, "#b9bcc6", "#6b4fa1"],
-  psp: [34, 15, "#1d1f24", "#aeb2ba"],
-  gamegear: [32, 17, "#1e2025", "#2a6fdb"],
-};
-
-// A retro console on the stand: a handheld standing on its edge, its screen lit while it is on; a console with its
-// cartridge in, or its disc lid, its LED lit while it is on. An unknown kind is the neutral cartridge console.
-export const ccRetro = (model, { acc, on, led, shadow }) => {
-  const spec = CC_RETRO[model] || CC_RETRO.other;
-  if (typeof spec[0] === "number") {
-    const [w, h, body, trim] = spec;
-    const x = -4 - w;
-    const y = 66 - h;
-    const screen = on ? acc : "#0b0e16";
-    const lit = on ? 0.6 : 1;
-    const pad = (cx, cy) => `<path d="M${cx - 2.4} ${cy}H${cx + 2.4}M${cx} ${cy - 2.4}V${cy + 2.4}" stroke="${trim}" stroke-width="1.6" stroke-linecap="round"/>`;
-    const dot = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="1.5" fill="${trim}"/>`;
-    let face;
-    if (model === "ds") {
-      face = `<rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h * 0.4}" rx=".8" fill="${screen}" opacity="${lit}"/><rect x="${x}" y="${y + h * 0.5}" width="${w}" height="1" fill="#000" opacity=".35"/><rect x="${x + 2}" y="${y + h * 0.58}" width="${w - 4}" height="${h * 0.34}" rx=".8" fill="${screen}" opacity="${lit}"/>`;
-    } else if (h > w) {
-      face = `<rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h * 0.5}" rx="1" fill="#3a3d47"/><rect x="${x + 4}" y="${y + 4}" width="${w - 8}" height="${h * 0.5 - 4}" rx=".6" fill="${screen}" opacity="${lit}"/>${pad(x + 5.5, y + h * 0.74)}${dot(x + w - 6, y + h * 0.7)}${dot(x + w - 9.5, y + h * 0.78)}`;
-    } else {
-      face = `<rect x="${x + w * 0.25}" y="${y + 2}" width="${w * 0.5}" height="${h - 4}" rx="1" fill="#3a3d47"/><rect x="${x + w * 0.27}" y="${y + 3.5}" width="${w * 0.46}" height="${h - 7}" rx=".6" fill="${screen}" opacity="${lit}"/>${pad(x + w * 0.12, y + h / 2)}${dot(x + w * 0.88, y + h * 0.4)}${dot(x + w * 0.8, y + h * 0.62)}`;
-    }
-    return `${shadow(x + w / 2, w / 2 + 3)}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${body}"/>${face}`;
-  }
-  const [shape, body, deck, trim] = spec;
-  const top =
-    shape === "cart"
-      ? `<rect x="-36" y="47" width="20" height="8" rx="1" fill="${trim}"/><rect x="-33" y="49" width="14" height="3.5" rx=".6" fill="#fff" opacity=".55"/>`
-      : `<rect x="-38" y="51.5" width="24" height="3.5" rx="1.75" fill="${deck}"/><circle cx="-26" cy="53.2" r="1.1" fill="${trim}"/>`;
-  return `${shadow(-26, 28)}${top}<rect x="-50" y="54" width="48" height="12" rx="1.5" fill="${body}"/><rect x="-50" y="54" width="48" height="3" rx="1.5" fill="${deck}"/><rect x="-50" y="63.5" width="48" height="2.5" fill="#000" opacity=".12"/>
-    <rect x="-44" y="61" width="5" height="1.8" rx=".4" fill="${deck}"/><rect x="-37" y="61" width="5" height="1.8" rx=".4" fill="${deck}"/><rect x="-14" y="59.5" width="5" height="2" rx="1" fill="${trim}"/>${led(-46, 58, 3, 3)}`;
-};
-
 // The consoles, each standing on the TV stand (its top at y = 66) with its right edge at x = 0, as SVG groups.
 // `acc`: the LED's colour, lit while the console is on; `on`: whether it is.
-export const ccConsole = (model, { acc, on, uid, night, retro }) => {
+export const ccConsole = (model, { acc, on, uid, night }) => {
   const led = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${Math.min(w, h) / 2}" fill="${on ? acc : night ? "#3a3f4b" : "#9aa3ae"}"/>`;
   const shadow = (cx, rx) => `<ellipse cx="${cx}" cy="66" rx="${rx}" ry="1.8" fill="#000" opacity="${night ? 0.5 : 0.22}"/>`;
-  if (retro) return ccRetro(model, { acc, on, led, shadow });
   switch (model) {
     case "ps4":
       return `${shadow(-24, 26)}<path d="M-46 66 L-44 56 H-3 L-1 66 Z" fill="url(#cd${uid})"/><path d="M-44 56 H-3 L-3.6 59 H-43.4 Z" fill="#2a2e38"/>${led(-30, 60.6, 13, 1.4)}<rect x="-45" y="62" width="43" height=".8" fill="#000" opacity=".5"/>`;
@@ -187,7 +132,7 @@ export const ccRoom = ({ night, state, model, platform, cover, uid, animate, dx 
     <rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="1" fill="none" stroke="#fff" stroke-opacity=".06"/>
     <rect x="${32 - dx}" y="66" width="${170 + dx}" height="14" fill="url(#cs${uid})"/><rect x="${32 - dx}" y="66" width="${170 + dx}" height="1.2" fill="${edge}"/>
     <rect x="${40 - dx}" y="70" width="60" height="6" rx="1" fill="#000" opacity=".18"/>
-    <g transform="translate(${197 - dx} 0)">${ccConsole(model, { acc, on: lit, uid, night, retro: platform === "retro" })}</g>`;
+    <g transform="translate(${197 - dx} 0)">${ccConsole(model, { acc, on: lit, uid, night })}</g>`;
 };
 
 export const ccIcon = (d) =>
@@ -209,9 +154,8 @@ export const CC_SVG = {
   play: '<path d="M7 5v14l11-7z"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
   bonus: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M10 2h4"/>',
-  games: '<rect x="3" y="7" width="18" height="10" rx="4"/><path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
-  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   hourglass: '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 4 5 6 5 9s-5 5-5 9M17 3c0 4-5 6-5 9s5 5 5 9"/>',
 };
 // Today's limit in the screen time panel: stepped by 15 minutes, within the number's bounds (-1, no limit, apart).

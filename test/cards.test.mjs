@@ -446,7 +446,7 @@ const retroHass = (state = "off", { kind = "snes", model = "Super Nintendo", yea
     source_list: ["Super Mario World", "Chrono Trigger"],
     ...(state === "playing" ? { media_title: "Super Mario World", source: "Super Mario World" } : {}),
   });
-  add("switch.super_nintendo_power", "power", state === "off" ? "off" : "on");
+  add("switch.super_nintendo_power", "power", state === "off" || state === "unavailable" ? state : "on");
   add("select.super_nintendo_current_game", "current_game", state === "playing" ? "Super Mario World" : "none", { options: ["none", "Super Mario World", "Chrono Trigger"] });
   add("sensor.super_nintendo_games_count", "games_count", String(games?.length ?? 0), games ? { games, tags: ["todo", "playing", "finished", "completed_100", "dropped", "favorite", "boxed", "loose", "rpg"] } : {});
   add("sensor.super_nintendo_finished_games", "finished_games", "2");
@@ -527,7 +527,7 @@ test("retro off, on and playing: the state, the game, the tiles and the controls
   assert.match(html, /ha-icon icon="mdi:controller-classic"/);
   assert.match(html, /<animate attributeName="x"/, "the gleam crosses the screen while playing");
   assert.match(html, /Games.*6/s);
-  assert.match(html, /Finished.*2.*of 6/s);
+  assert.match(html, /Finished.*2/s);
   assert.match(html, /Year.*1990/s);
   assert.doesNotMatch(html, /undefined/);
   click(card, ".act-power");
@@ -541,8 +541,9 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const MEDIA = "media_player.super_nintendo";
 const colCard = (state = "playing", opts = {}, config = RETRO) => make("console-card", config, retroHass(state, opts));
 const rows = (card) => (card.shadowRoot.innerHTML.match(/class="cg-row"/g) || []).length;
+const manage = (card) => click(card, ".cg-manage");
 const chips = (card) => (card.shadowRoot.innerHTML.match(/class="chip cf"/g) || []).length;
-const lastCall = (card) => json(card._hass.calls.at(-1));
+const lastCall = (card) => json(card._hass.calls.at(-1).slice(0, 3));
 const more = (n) => [...GAMES, ...Array.from({ length: n }, (_, i) => ({ uid: `x${i}`, title: `Extra ${i}`, tags: [] }))];
 // Controls pressed, then the pending calls awaited.
 const press = async (card, ...sels) => {
@@ -561,15 +562,21 @@ test("retro collection: the filters, the games with their tags, the game being p
   assert.match(html, /<section class="col" aria-label="Collection">/);
   assert.equal(rows(card), 6);
   // All, then the tags in use: the fixed ones in order, then the free ones.
+  // Each with its count; the first three show, More unfolds the others.
+  assert.equal(chips(card), 4);
+  assert.match(html, /class="chip cf" data-i="0"[^>]*aria-pressed="true">All <small>6<.*data-i="1"[^>]*>To play <small>1<.*>Playing <small>1<.*>Finished <small>2<.*class="chip cf-more"[^>]*aria-expanded="false">More</s);
+  click(card, ".cf-more");
   assert.equal(chips(card), 9);
-  assert.match(html, /class="chip cf" data-i="0"[^>]*aria-pressed="true">All<.*data-i="1"[^>]*>To play<.*>Playing<.*>Finished<.*>100% completed<.*>Favorite<.*>Boxed<.*>Loose<.*data-i="8"[^>]*>rpg</s);
-  assert.doesNotMatch(html, /Dropped<\/button>/, "a fixed tag no game has is no filter");
+  assert.match(card.shadowRoot.innerHTML, />100% completed <.*>Favorite <.*>Boxed <.*>Loose <.*data-i="8"[^>]*>rpg <.*aria-expanded="true">Show fewer</s);
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /class="chip cf"[^>]*>Dropped/, "a fixed tag no game has is no filter");
+  // Two tags on a line, the others counted; the game being played does not repeat its tag.
+  assert.match(html, /Chrono Trigger<\/span><span class="cgp">.*?Finished<.*?Boxed<.*?title="rpg">\+1<\/span>/);
+  assert.doesNotMatch(html, /style="--t:#2f6fe0">Playing</);
   // A fixed tag has its colour and its text, a free one is shown as it is, on a neutral pill.
   assert.match(html, /<span class="gt" style="--t:#2ea043">Finished<\/span>/);
-  assert.match(html, /<span class="gt free">rpg<\/span>/);
   // The mark is on the game being played alone.
   assert.equal((html.match(/class="cg cur"/g) || []).length, 1);
-  assert.match(html, /class="cg cur"><button[^>]*><span class="cgt">Super Mario World<\/span><span class="cgn" role="img" aria-label="Current game"/);
+  assert.match(html, /class="cg cur"><button[^>]*><svg class="cgi".*?<\/svg><span class="cgt"[^>]*>Super Mario World<\/span><span class="cgn" role="img" aria-label="Current game"/);
   assert.doesNotMatch(html, /undefined|NaN/);
   // Nothing opened: no action, no confirmation.
   assert.doesNotMatch(html, /cg-ren|cg-del|cg-ft/);
@@ -579,7 +586,7 @@ test("retro collection: the playing game by the select when the media player has
   const h = retroHass("on", { games: [{ uid: "a", title: "<b>Zelda</b>", tags: ["<i>x</i>"] }, ...GAMES] });
   h.states["select.super_nintendo_current_game"] = st("select.super_nintendo_current_game", "Chrono Trigger", { options: [] });
   const html = make("console-card", RETRO, h).shadowRoot.innerHTML;
-  assert.match(html, /class="cg cur"><button[^>]*><span class="cgt">Chrono Trigger</);
+  assert.match(html, /class="cg cur"><button[^>]*><svg class="cgi".*?<\/svg><span class="cgt"[^>]*>Chrono Trigger</);
   assert.match(html, /&lt;b&gt;Zelda&lt;\/b&gt;/);
   assert.match(html, /<span class="gt free">&lt;i&gt;x&lt;\/i&gt;<\/span>/);
   assert.doesNotMatch(html, /<b>Zelda|<i>x/);
@@ -591,6 +598,8 @@ test("retro collection: the playing game by the select when the media player has
 test("retro collection: an empty collection, no readable one, and the option that hides it", () => {
   const empty = colCard("on", { games: [] });
   assert.match(empty.shadowRoot.innerHTML, /class="coln">No games</);
+  assert.doesNotMatch(empty.shadowRoot.innerHTML, /class="cg-add-in"/);
+  manage(empty);
   assert.match(empty.shadowRoot.innerHTML, /class="cg-add-in"/);
   assert.equal(chips(empty), 0);
   // No `games` attribute (an older integration, a sensor unavailable): no section.
@@ -599,49 +608,65 @@ test("retro collection: an empty collection, no readable one, and the option tha
   h.states["sensor.super_nintendo_games_count"] = st("sensor.super_nintendo_games_count", "unavailable");
   assert.doesNotMatch(make("console-card", RETRO, h).shadowRoot.innerHTML, /class="col"/);
   assert.doesNotMatch(colCard("playing", {}, { ...RETRO, show_collection: false }).shadowRoot.innerHTML, /class="col"/);
-  // The controls hidden: the collection stays.
-  const bare = colCard("on", {}, { ...RETRO, show_controls: false }).shadowRoot.innerHTML;
-  assert.match(bare, /class="col"/);
-  assert.doesNotMatch(bare, /act-power/);
+  // The controls hidden, or the console out of reach: the collection is only read, whatever was open.
+  for (const [state, config] of [["playing", { ...RETRO, show_controls: false }], ["unavailable", RETRO]]) {
+    const read = colCard(state, {}, config);
+    read._col = { ...read._col, manage: true, open: "g1", ren: "g1" };
+    read._sig = null;
+    read._render();
+    const html = read.shadowRoot.innerHTML;
+    assert.match(html, /class="col"/);
+    assert.equal(rows(read), 6);
+    assert.doesNotMatch(html, /act-power|<input|<button class="cg-row|cg-manage"|cg-add"|cg-cur"|cg-ren|cg-del/, state);
+    // The filters still work.
+    click(read, '.cf[data-i="3"]');
+    assert.equal(rows(read), 2);
+  }
 });
 
 test("retro collection: the filter by tag, back to all, and a tag that disappears", () => {
   const card = colCard();
-  const names = () => [...card.shadowRoot.innerHTML.matchAll(/class="cgt">([^<]*)</g)].map((x) => x[1]);
+  const names = () => [...card.shadowRoot.innerHTML.matchAll(/class="cgt"[^>]*>([^<]*)</g)].map((x) => x[1]);
   click(card, '.cf[data-i="3"]');
   assert.deepEqual(names(), ["Chrono Trigger", "Zelda: A Link to the Past"]);
-  assert.match(card.shadowRoot.innerHTML, /data-i="3"[^>]*aria-pressed="true">Finished</);
-  assert.match(card.shadowRoot.innerHTML, /data-i="0"[^>]*aria-pressed="false">All</);
+  assert.match(card.shadowRoot.innerHTML, /data-i="3"[^>]*aria-pressed="true">Finished </);
+  assert.match(card.shadowRoot.innerHTML, /data-i="0"[^>]*aria-pressed="false">All </);
+  click(card, ".cf-more");
   click(card, '.cf[data-i="8"]');
   assert.deepEqual(names(), ["Chrono Trigger"]);
+  // Folded again, the filter chosen stays.
+  click(card, ".cf-more");
+  assert.match(card.shadowRoot.innerHTML, /data-i="8"[^>]*aria-pressed="true">rpg </);
+  click(card, ".cf-more");
   click(card, '.cf[data-i="0"]');
   assert.equal(names().length, 6);
   // The filter's tag gone from every game: no filter.
   click(card, '.cf[data-i="8"]');
   card.hass = retroHass("playing", { games: GAMES.map((g) => ({ ...g, tags: g.tags.filter((t) => t !== "rpg") })) });
   assert.equal(names().length, 6);
-  assert.match(card.shadowRoot.innerHTML, /data-i="0"[^>]*aria-pressed="true">All</);
+  assert.match(card.shadowRoot.innerHTML, /data-i="0"[^>]*aria-pressed="true">All </);
 });
 
-test("retro collection: eight games, then Show all (and fewer)", () => {
-  assert.doesNotMatch(colCard("playing", { games: more(2) }).shadowRoot.innerHTML, /class="chip cg-all"/);
+test("retro collection: six games, then Show all (and fewer)", () => {
+  assert.doesNotMatch(colCard("playing", { games: more(0) }).shadowRoot.innerHTML, /class="chip cg-all"/);
   const card = colCard("playing", { games: more(4) });
-  assert.equal(rows(card), 8);
+  assert.equal(rows(card), 6);
   assert.match(card.shadowRoot.innerHTML, /class="chip cg-all" data-k="cg-all">Show all \(10\)</);
   click(card, ".cg-all");
   assert.equal(rows(card), 10);
   assert.match(card.shadowRoot.innerHTML, /cg-all" data-k="cg-all">Show fewer</);
   click(card, ".cg-all");
-  assert.equal(rows(card), 8);
+  assert.equal(rows(card), 6);
   // The limit counts the games the filter keeps.
   const tagged = colCard("playing", { games: more(4).map((g, i) => (i < 9 ? { ...g, tags: ["rpg"] } : g)) });
   click(tagged, '.cf[data-i="1"]');
-  assert.equal(rows(tagged), 8);
+  assert.equal(rows(tagged), 6);
   assert.match(tagged.shadowRoot.innerHTML, /Show all \(9\)/);
 });
 
 test("retro collection: a game added, by the button and by Enter; an empty title sends nothing", async () => {
   const card = colCard();
+  manage(card);
   typed(card, ".cg-add-in", "   ");
   await press(card, ".cg-add");
   assert.equal(card._hass.calls.length, 0);
@@ -666,6 +691,7 @@ test("retro collection: a game added, by the button and by Enter; an empty title
 
 test("retro collection: a game's tags, fixed ones toggled, a free one added and removed", async () => {
   const card = colCard();
+  manage(card);
   click(card, '.cg-row[data-i="1"]');
   const html = card.shadowRoot.innerHTML;
   assert.match(html, /class="cg open"><button[^>]*aria-expanded="true"/);
@@ -697,6 +723,8 @@ test("retro collection: a game's tags, fixed ones toggled, a free one added and 
 test("retro collection: a game made the current one (select_source), and stopped (media_stop)", async () => {
   const card = colCard();
   click(card, '.cg-row[data-i="1"]');
+  // Without *Manage*, a tap offers to play the game, nothing that changes the collection.
+  assert.doesNotMatch(card.shadowRoot.innerHTML, /cg-ft|cg-ren|cg-del|<input/);
   assert.match(card.shadowRoot.innerHTML, /cg-cur" data-k="cg-cur">.*<span>Set as current game</s);
   await press(card, ".cg-cur");
   assert.deepEqual(lastCall(card), ["media_player", "select_source", { entity_id: MEDIA, source: "Chrono Trigger" }]);
@@ -710,6 +738,7 @@ test("retro collection: a game made the current one (select_source), and stopped
 
 test("retro collection: a game renamed, in line", async () => {
   const card = colCard();
+  manage(card);
   click(card, '.cg-row[data-i="1"]');
   click(card, ".cg-ren");
   assert.match(card.shadowRoot.innerHTML, /class="cg-ren-in"[^>]*value="Chrono Trigger"/);
@@ -735,6 +764,7 @@ test("retro collection: a game renamed, in line", async () => {
 
 test("retro collection: a game deleted only after the in-line confirmation, no browser dialog", async () => {
   const card = colCard();
+  manage(card);
   click(card, '.cg-row[data-i="2"]');
   const n = card._hass.calls.length;
   click(card, ".cg-del");
@@ -752,6 +782,7 @@ test("retro collection: a game deleted only after the in-line confirmation, no b
 
 test("retro collection: a refused call shows a short error in the card, the next one clears it", async () => {
   const card = colCard();
+  manage(card);
   const h = card._hass;
   const answer = (fn) => {
     h.callService = (...a) => {
@@ -783,8 +814,8 @@ test("retro collection: a refused call shows a short error in the card, the next
 test("retro collection: the texts follow the language, both editors offer the option", () => {
   const html = colCard("playing", {}, { ...RETRO, language: "fr" }).shadowRoot.innerHTML;
   assert.match(html, /aria-label="Collection"/);
-  assert.match(html, />Tous<.*>À jouer<.*>En cours<.*>Terminé<.*>Complété à 100 %</s);
-  assert.match(html, /placeholder="Ajouter un jeu"/);
+  assert.match(html, />Tous <.*>À jouer <.*>En cours <.*>Terminé <.*>Plus<.*>Complété à 100 %</s);
+  assert.match(html, /<span>Gérer<\/span>/);
   assert.match(html, /aria-label="Jeu en cours"/);
   for (const tag of ["console-card-editor", "console-mini-card-editor"]) {
     const ed = new (cc.customElements.get(tag))();
@@ -817,9 +848,11 @@ test("retro: the illustration draws a console by kind, a handheld for the portab
     assert.match(html, /<svg class="room"/, kind);
     assert.doesNotMatch(html, /NaN|undefined/, kind);
   }
-  // A cartridge console is not the PS5 drawing (its light bar), a handheld has no stand-wide body.
-  assert.doesNotMatch(room("snes"), /url\(#cl/);
-  assert.doesNotMatch(room("gba"), /width="48" height="12"/);
+  // One drawing each; a handheld has cartridges beside it, not a controller.
+  const drawn = (kind) => room(kind).match(/<g transform="translate\(\d+ 66\) scale.*?<\/g>/s)[0];
+  assert.equal(new Set(["nes", "snes", "n64", "gamecube", "mastersystem", "megadrive", "saturn", "dreamcast", "ps1", "ps2", "pcengine", "neogeo", "atari2600", "gameboy", "gba", "ds", "psp", "gamegear", "other"].map(drawn)).size, 19);
+  assert.match(room("snes"), /translate\(181 65\)/);
+  assert.doesNotMatch(room("gba"), /translate\(181 65\)/);
 });
 
 test("PlayStation, Xbox and Switch are unchanged beside a retro console", () => {
@@ -844,215 +877,36 @@ test("PlayStation, Xbox and Switch are unchanged beside a retro console", () => 
   assert.equal(make("console-card", PS, h)._items.collection, null);
 });
 
-// The themes (option `theme`): default, rpg, window, pop and parchment, on every platform, on the card and the mini card.
-const THEMES = ["default", "rpg", "window", "pop", "parchment"];
-const themed = (tag, theme, config, hass) => make(tag, { ...config, ...(theme === "default" ? {} : { theme }) }, hass);
-const HOMES = [
-  ["retro", RETRO, () => retroHass("playing")],
-  ["playstation", PS, () => makeHass()],
-  ["xbox", XBOX, () => makeHass()],
-  ["switch", NS, () => makeHass()],
-];
-
-test("themes: each one renders on retro, PlayStation, Xbox and Switch, on the card and the mini card, with its class", () => {
-  for (const [name, config, home] of HOMES) {
-    for (const tag of ["console-card", "console-mini-card"]) {
-      for (const theme of THEMES) {
-        const html = themed(tag, theme, config, home()).shadowRoot.innerHTML;
-        const where = `${name} ${tag} ${theme}`;
-        assert.doesNotMatch(html, /NaN|undefined/, where);
-        assert.match(html, /<ha-card class="[^"]*"/, where);
-        // The default look has no theme class; the others have theirs, on the root, and only theirs.
-        assert.equal(/theme-default/.test(html), false, where);
-        for (const other of THEMES.slice(1)) assert.equal(new RegExp(`<ha-card class="[^"]*theme-${other}[ "]`).test(html), other === theme, `${where}: ${other}`);
-        // A themed card (not the mini card) draws the pixel room, its blocks have a title bar with a decorative ×.
-        if (theme !== "default" && tag === "console-card") {
-          assert.match(html, /<svg class="room" viewBox="0 0 80 32"/, where);
-          assert.match(html, /<g shape-rendering="crispEdges">/, where);
-          assert.match(html, /<span class="wx" aria-hidden="true">×<\/span>/, where);
-        }
-        if (theme !== "default" && tag === "console-mini-card") assert.match(html, /class="banner noscene"/, where);
-      }
-    }
-  }
-  // An unknown theme is the default one.
-  assert.doesNotMatch(make("console-card", { ...PS, theme: "neon" }).shadowRoot.innerHTML, /<ha-card class="[^"]*theme-/);
-  // Without the illustration, the header stays classic and the theme dresses it.
-  assert.match(make("console-card", { ...PS, theme: "pop", illustration: false }).shadowRoot.innerHTML, /<ha-card class="[^"]*theme-pop/);
-  // No console: the theme is on the empty card.
-  const none = makeHass({ psn: false, xbox: "off" });
-  none.entities = {};
-  none.states = {};
-  assert.match(make("console-card", { theme: "window" }, none).shadowRoot.innerHTML, /<ha-card class="[^"]*theme-window[^>]*>[\s\S]*No game console found/);
-});
-
-test("themes: the default look is exactly the card without the option, with no title bar and no segment", () => {
-  for (const [, config, home] of HOMES) {
-    for (const tag of ["console-card", "console-mini-card"]) {
-      // The SVG ids are random per card: masked.
-      const html = (c) => make(tag, c, home()).shadowRoot.innerHTML.replace(/(["#])(c[wlrcxdsg]|s[ac])[a-z0-9]{6}\b/g, "$1$2ID");
-      assert.equal(html({ ...config, theme: "default" }), html(config));
-      assert.doesNotMatch(html(config), /class="wbar"|class="wx"|class="seg"|class="px-hero"/);
-    }
-  }
-});
-
-test("themes: the former names are read as their equivalent (pixel, menu, shelf)", () => {
-  const html = (config) => make("console-card", { ...RETRO, ...config }, retroHass("playing")).shadowRoot.innerHTML;
-  assert.match(html({ theme: "pixel" }), /<ha-card class="[^"]*theme-pop/);
-  assert.match(html({ theme: "menu" }), /<ha-card class="[^"]*theme-rpg/);
-  assert.match(html({ theme: "shelf" }), /<ha-card class="[^"]*theme-parchment/);
-  // The former shelf brings its shelf along, unless another layout is given.
-  assert.match(html({ theme: "shelf" }), /<ul class="cl shelf">/);
-  assert.doesNotMatch(html({ theme: "shelf", collection_layout: "menu" }), /<ul class="cl shelf">/);
-  assert.doesNotMatch(html({ theme: "pixel" }), /<ul class="cl shelf">/);
-});
-
-test("collection_layout: list, shelf and menu, in any theme, call the same services", async () => {
-  for (const theme of ["default", "rpg", "parchment"]) {
-    for (const layout of ["list", "shelf", "menu"]) {
-      const card = themed("console-card", theme, { ...RETRO, collection_layout: layout }, retroHass("playing"));
-      const where = `${theme} ${layout}`;
-      const html = card.shadowRoot.innerHTML;
-      assert.equal(/<ul class="cl shelf">/.test(html), layout === "shelf", where);
-      assert.equal(/class="col lay-menu"/.test(html), layout === "menu", where);
-      assert.equal((html.match(/class="cgc"/g) || []).length, layout === "menu" ? 6 : 0, where);
-      assert.equal(rows(card), 6, where);
-      assert.equal(chips(card), 9, where);
-      click(card, '.cg-row[data-i="1"]');
-      assert.match(card.shadowRoot.innerHTML, /class="cga"/, where);
-      assert.equal(card.shadowRoot.innerHTML.includes('class="cgh">Chrono Trigger'), layout === "shelf", where);
-      await press(card, ".cg-cur");
-      assert.deepEqual(lastCall(card), ["media_player", "select_source", { entity_id: MEDIA, source: "Chrono Trigger" }], where);
-      await press(card, '.cg-ft[data-i="0"]');
-      assert.deepEqual(lastCall(card), ["retro_consoles", "add_tag", { entity_id: MEDIA, game: "g2", tag: "todo" }], where);
-      click(card, ".cg-del");
-      await press(card, ".cg-yes");
-      assert.deepEqual(lastCall(card), ["retro_consoles", "remove_game", { entity_id: MEDIA, game: "g2" }], where);
-      typed(card, ".cg-add-in", "Kirby");
-      await press(card, ".cg-add");
-      assert.deepEqual(lastCall(card), ["retro_consoles", "add_game", { entity_id: MEDIA, title: "Kirby" }], where);
-    }
-  }
-  // Menu: the cursor is on the first game, then on the one open; the game being played says so.
-  const card = make("console-card", { ...RETRO, collection_layout: "menu" }, retroHass("playing"));
-  assert.match(card.shadowRoot.innerHTML, /<li class="cg cur sel">.*?Super Mario World<\/span><span class="cgn"[^>]*>Current game<\/span>/s);
-  click(card, '.cg-row[data-i="2"]');
-  assert.match(card.shadowRoot.innerHTML, /<li class="cg open sel"><button class="cg-row" data-i="2"/);
-  assert.equal((card.shadowRoot.innerHTML.match(/<li class="cg[^"]* sel"/g) || []).length, 1);
-  // Shelf: spines of a stable colour, the fixed tags only, as small labels.
-  const shelf = make("console-card", { ...RETRO, collection_layout: "shelf" }, retroHass("playing")).shadowRoot.innerHTML;
-  const spine = (h, title) => h.match(new RegExp(`<button class="cg-row"[^>]*style="(--h:\\d+;--sh:\\d+px)"[^>]*><span class="cgt">${title}</span>`))?.[1];
-  assert.ok(spine(shelf, "Chrono Trigger"));
-  assert.notEqual(spine(shelf, "Chrono Trigger"), spine(shelf, "F-Zero"));
-  assert.match(shelf, /<span class="gt" style="--t:#2ea043" title="Finished">Finished<\/span>/);
-  assert.doesNotMatch(shelf, /<span class="gt free">/);
-  // No collection beside a PlayStation, an Xbox or a Switch: no shelf, no menu.
-  for (const [config, home] of [[PS, makeHass()], [XBOX, makeHass()], [NS, makeHass()]]) {
-    assert.doesNotMatch(make("console-card", { ...config, collection_layout: "shelf" }, home).shadowRoot.innerHTML, /class="col|cl shelf/);
-  }
-});
-
-test("themes: each block has its title bar, the tiles of a total a bar of ten segments, the room its theme's colours", () => {
-  const html = (theme, hass = retroHass("playing")) => themed("console-card", theme, RETRO, hass).shadowRoot.innerHTML;
-  for (const theme of THEMES.slice(1)) {
-    const h = html(theme);
-    // The game on screen and the collection: a bar with the label; the tiles: the label in the bar; × not a button.
-    assert.match(h, /<button class="np"[^>]*><span class="wbar"><span class="nl">Now playing<\/span>/, theme);
-    assert.match(h, /<span class="xh">.*?<span class="xl">Finished<\/span><span class="wx" aria-hidden="true">×<\/span><\/span>/, theme);
-    assert.match(h, /<div class="colh"><span class="nl">Collection<\/span>.*?<span class="wx" aria-hidden="true">×<\/span><\/div>/s, theme);
-    // Two games finished out of six: 3 of 10 segments.
-    assert.match(h, /<span class="seg" aria-hidden="true">(<i class="on"><\/i>){3}(<i><\/i>){7}<\/span>/, theme);
-    assert.doesNotMatch(h, /<button[^>]*>[^<]*×/, theme);
-  }
-  // rpg is monochrome (the drawing's colours go to greys); pop keeps them.
-  const svg = (theme) => html(theme).match(/<svg class="room".*?<\/svg>/s)[0];
-  assert.doesNotMatch(svg("rpg"), /#3f5fd0|#2e8b3c/);
-  assert.match(svg("pop"), /#3f5fd0/);
-  // rpg is black on white, or white on black under Home Assistant's dark theme; the others do not follow it.
-  const dark = (theme) => themed("console-card", theme, RETRO, { ...retroHass("playing"), themes: { darkMode: true } }).shadowRoot.innerHTML;
-  assert.match(dark("rpg"), /<ha-card class="[^"]*theme-rpg dk"/);
-  assert.doesNotMatch(html("rpg"), /theme-rpg dk/);
-  for (const theme of ["window", "pop", "parchment"]) assert.doesNotMatch(dark(theme), / dk"/);
-  // The animations stop under prefers-reduced-motion; the hero runs only while it plays and with animations on.
-  assert.match(html("pop"), /@media \(prefers-reduced-motion: reduce\) \{\s*ha-card\[class\*="theme-"\] \*, [^{]*\{ animation: none !important/);
-  assert.match(html("pop"), /class="px-hero"/);
-  assert.doesNotMatch(html("pop", retroHass("on")), /class="px-hero"/);
-  assert.doesNotMatch(themed("console-card", "pop", { ...RETRO, animations: false }, retroHass("playing")).shadowRoot.innerHTML, /class="px-hero"/);
-  // A shape by family: a cartridge console (SNES), a handheld (Game Boy), a disc console (PS5), the Switch.
-  const room = (config, hass) => themed("console-card", "pop", config, hass).shadowRoot.innerHTML.match(/<g transform="translate\(\d+ 26\)">.*?<\/g>/s)[0];
-  const shapes = new Set([room(RETRO, retroHass("on")), room(RETRO, retroHass("on", { kind: "gameboy", model: "Game Boy" })), room(PS, makeHass()), room(NS, makeHass())]);
-  assert.equal(shapes.size, 4);
-  // The status of a pop card is a bubble that shouts while it plays: the translated text and a "!" from the style.
-  assert.match(html("pop"), /theme-pop\.lvl-playing \.bpt::after/);
-});
-
-test("themes: the pixel fonts go into the page once, from the first themed card, and never for the default look", () => {
-  const fresh = load();
-  const head = fresh.window.document.head;
-  const mk = (tag, config) => {
-    const card = new fresh.cards[tag]();
-    card.attachShadow();
-    card.setConfig({ type: `custom:${tag}`, ...config });
-    card.hass = makeHass();
-    return card;
+test("retro collection: a refusal is shown in the card alone, a tag is as long as the integration keeps it", async () => {
+  const card = colCard();
+  manage(card);
+  click(card, '.cg-row[data-i="1"]');
+  assert.match(card.shadowRoot.innerHTML, /class="cg-tag-in"[^>]*maxlength="32"/);
+  let args;
+  card._hass.callService = async (...a) => {
+    args = a;
   };
-  mk("console-card", PS);
-  mk("console-mini-card", NS);
-  assert.equal(head.children.length, 0);
-  mk("console-card", { ...PS, theme: "rpg" });
-  mk("console-mini-card", { ...XBOX, theme: "window" });
-  mk("console-card", { ...PS, theme: "pop" });
-  mk("console-card", { ...PS, theme: "parchment", illustration: false });
-  assert.equal(head.children.length, 1);
-  const css = head.children[0].textContent;
-  assert.equal(head.children[0].id, "cc-pixel-fonts");
-  for (const family of ["CC Press Start 2P", "CC Pixelify Sans"]) assert.ok(css.includes(`font-family:"${family}"`), family);
-  assert.match(css, /unicode-range:U\+0000-00FF/);
-  assert.match(css, /src:url\(data:font\/woff2;base64,/);
-  // No network at run time: no URL but data.
-  assert.doesNotMatch(css, /url\((?!data:)/);
-  // The families are prefixed and fall back on the monospace stack.
-  const html = mk("console-card", { ...PS, theme: "rpg" }).shadowRoot.innerHTML;
-  assert.match(html, /--k-font: "CC Press Start 2P", ui-monospace/);
-  assert.match(html, /--k-font: "CC Pixelify Sans", ui-monospace/);
-  // The fonts are in the card's script as placeholders the build fills (no file is read at run time).
-  assert.match(consoleCardSource, /"__CC_FONT_PS2P__"/);
+  await press(card, '.cg-ft[data-i="0"]');
+  // The fifth argument turns Home Assistant's own notification off.
+  assert.equal(args[4], false);
 });
 
-test("themes: both editors offer the options, with translated labels, and the defaults stay out of the YAML", () => {
-  for (const tag of ["console-card-editor", "console-mini-card-editor"]) {
-    for (const language of ["en", "fr"]) {
-      const ed = new (cc.customElements.get(tag))();
-      ed.appendChild = () => {};
-      ed.setConfig({ type: "custom:console-card", ...PS, language });
-      ed.hass = makeHass();
-      const options = (name) => ed._form.schema.find((f) => f.name === name)?.selector.select.options;
-      assert.deepEqual(json(options("theme").map((o) => o.value)), THEMES, tag);
-      assert.deepEqual(json(options("theme").map((o) => o.label)), language === "en" ? ["Default", "RPG (monochrome)", "Retro windows", "Pixel pop", "Parchment"] : ["Par défaut", "RPG (monochrome)", "Fenêtres rétro", "Pop pixel", "Parchemin"]);
-      assert.deepEqual(json(options("collection_layout").map((o) => o.value)), ["list", "shelf", "menu"], tag);
-      assert.deepEqual(json(options("collection_layout").map((o) => o.label)), language === "en" ? ["List", "Shelf", "Menu"] : ["Liste", "Étagère", "Menu"]);
-      assert.equal(ed._form.computeLabel({ name: "theme" }), language === "en" ? "Card style" : "Style de la carte");
-      assert.equal(ed._form.computeLabel({ name: "collection_layout" }), language === "en" ? "Collection layout" : "Disposition de la collection");
-      let out;
-      ed.dispatchEvent = (e) => (out = e.detail.config);
-      ed._form.listeners["value-changed"]({ detail: { value: { type: "custom:console-card", ...PS, theme: "default", collection_layout: "list" } } });
-      assert.deepEqual(json(out), { type: "custom:console-card", ...PS });
-      ed._form.listeners["value-changed"]({ detail: { value: { type: "custom:console-card", ...PS, theme: "rpg", collection_layout: "menu" } } });
-      assert.equal(out.theme, "rpg");
-      assert.equal(out.collection_layout, "menu");
-    }
-  }
+test("a redraw keeps the text field being typed in, with its caret", () => {
+  const card = colCard();
+  manage(card);
+  let range;
+  let focused = 0;
+  card.shadowRoot.activeElement = { localName: "input", dataset: { k: "cg-add-in" }, selectionStart: 2, selectionEnd: 4, selectionDirection: "forward" };
+  const query = card.shadowRoot.querySelector;
+  card.shadowRoot.querySelector = (sel) => (sel === '[data-k="cg-add-in"]' ? { focus: () => focused++, setSelectionRange: (...a) => (range = a) } : query.call(card.shadowRoot, sel));
+  card._byPointer = true;
+  card._sig = null;
+  card._render();
+  assert.equal(focused, 1);
+  assert.deepEqual(range, [2, 4, "forward"]);
 });
 
-test("themes: no dead text left (the former looks and the title screen) in any language", () => {
-  for (const [lang, table] of Object.entries(json(cc.CC_I18N))) {
-    for (const key of ["ed_look_pixel", "ed_look_shelf", "ed_look_menu", "menu_press_start", "menu_games", "menu_finished"]) assert.equal(key in table, false, `${lang}.${key}`);
-    for (const key of ["ed_look_rpg", "ed_look_window", "ed_look_pop", "ed_look_parchment", "ed_collection_layout", "ed_layout_list", "ed_layout_shelf", "ed_layout_menu"]) assert.ok(table[key], `${lang}.${key}`);
-  }
-});
-
-test("themes: the editor texts name the retro consoles, in every language", () => {
+test("retro: the editor texts name the retro consoles, in every language", () => {
   for (const [lang, table] of Object.entries(json(cc.CC_I18N))) {
     for (const key of ["ed_entity_helper", "no_console"]) assert.match(table[key], /Retro Consoles/, `${lang}.${key}`);
   }
