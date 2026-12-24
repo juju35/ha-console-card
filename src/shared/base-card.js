@@ -220,7 +220,10 @@ export class RcCard extends HTMLElement {
   _paint(level, head, tiles, extraClass = "") {
     // The tile or control with the keyboard focus keeps it through the redraw (a toggle, a step or a two-tap
     // confirmation from the keyboard): tiles by their data-id, controls by their data-k.
-    const active = this._byPointer ? null : this.shadowRoot.activeElement;
+    // A text field keeps it after a click too, with its caret and selection: a redraw must not cut the typing.
+    const field = this.shadowRoot.activeElement?.localName === "input" ? this.shadowRoot.activeElement : null;
+    const caret = field && [field.selectionStart, field.selectionEnd, field.selectionDirection];
+    const active = field || (this._byPointer ? null : this.shadowRoot.activeElement);
     const focused = active?.dataset?.id;
     const focusKey = active?.dataset?.k;
     this.shadowRoot.innerHTML = `
@@ -238,7 +241,11 @@ export class RcCard extends HTMLElement {
       if (focused && el.dataset.id === focused) el.focus({ preventScroll: true });
     }
     this._bindAfter(root);
-    if (focusKey) root.querySelector(`[data-k="${focusKey}"]`)?.focus({ preventScroll: true });
+    if (focusKey) {
+      const el = root.querySelector(`[data-k="${focusKey}"]`);
+      el?.focus({ preventScroll: true });
+      if (caret && el) el.setSelectionRange(...caret);
+    }
   }
 
   // What a card adds under its tiles (the Lights card's scenes), and its event wiring.
