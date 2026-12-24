@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-24
 
 ### Features
 - **Retro consoles**: the consoles of the [Retro Consoles](https://github.com/AudricSan/ha-retro-consoles) integration (NES, SNES, Mega Drive, Game Boy and the like) are found without any configuration: the state, the game being played, the play time of the day, the games, the finished ones, the year and the power switch. The header draws them in a corner of their own, with a tube TV and a shelf of cartridges, each kind of console and handheld having its drawing. Contributed by @AudricSan.
