@@ -1,7 +1,7 @@
 // The mock home of the screenshots, animations and tests: a PS5 seen by the PlayStation Network integration (its
 // account's trophies and PlayStation Plus) with its PS5-MQTT power switch, an Xbox Series X (its remote, storage and the
-// account's Gamerscore, a friend's account beside it) and a Nintendo Switch with its parental controls. Neutral names
-// and made-up games only.
+// account's Gamerscore, a friend's account beside it) and a Nintendo Switch with its parental controls; on demand, a
+// retro console (Retro Consoles integration) and its collection. Neutral names and made-up games only.
 export const st = (entity_id, state, attributes = {}, last_changed = new Date().toISOString()) => ({ entity_id, state, attributes, last_changed });
 const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
 
@@ -12,8 +12,22 @@ const cover = (a, b, sun) =>
   )}`;
 export const COVERS = { neon: cover("#1c0f3a", "#ff8a5c", "#ffd36b"), ember: cover("#0f1a2e", "#6a3a3a", "#f6ecd0") };
 
+// The collection of the retro console, as the integration's games count gives it.
+export const GAMES = [
+  ["Star Harbor", ["playing", "boxed"]],
+  ["Moon Quest", ["finished", "favorite"]],
+  ["Iron Valley", ["todo", "loose"]],
+  ["Pixel Racer", ["completed_100", "boxed"]],
+  ["Castle of Ash", ["dropped"]],
+  ["Tiny Kingdom", ["todo", "favorite", "co-op"]],
+  ["Deep Orbit", ["finished"]],
+  ["Jungle Run", ["todo"]],
+  ["Night Tower", ["todo"]],
+].map(([title, tags], i) => ({ uid: `g${i + 1}`, title, tags }));
+
+// `retro`: [kind, model, state (playing, on or off)] of the retro console, none by default.
 // `ps`: playing, on, off or unavailable; `xbox`: playing, app, on or off; `left`, `used`, `max` (minutes), `suspend`.
-export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, max = 120, extended = 0, suspend = "off", mqtt = true, psn = true } = {}) => {
+export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, max = 120, extended = 0, suspend = "off", mqtt = true, psn = true, retro = null } = {}) => {
   const entities = {};
   const states = {};
   const add = (id, device, platform, translation_key, state, attributes = {}, last_changed) => {
@@ -76,6 +90,16 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
   sw("select", "restriction_mode", "timer_mode", "Daily");
   sw("time", "bedtime_alarm", "bedtime_alarm", "21:00:00");
   sw("time", "bedtime_end_time", "bedtime_end_time", "07:00:00");
+  const [kind, model, power] = retro || [];
+  if (retro) {
+    const on = power === "playing";
+    const own = (id, tk, state, attrs, since) => add(id, "retro", "retro_consoles", tk, state, attrs, since);
+    own("media_player.retro", "console", power, { friendly_name: model, media_content_type: "game", ...(on ? { media_title: GAMES[0].title, source: GAMES[0].title } : {}) }, on ? ago(35) : undefined);
+    own("switch.retro_power", "power", power === "off" ? "off" : "on");
+    own("select.retro_current_game", "current_game", on ? GAMES[0].title : "none");
+    own("sensor.retro_games_count", "games_count", String(GAMES.length), { games: GAMES });
+    own("sensor.retro_finished_games", "finished_games", "3");
+  }
   // Today's history, as history/history_during_period answers it (times in s), for the cards' play time today: the
   // PlayStation played 20 min a while ago, then the session playing now (on its media player and its PS5-MQTT activity,
   // counted once); the Xbox 50 min earlier on.
@@ -86,6 +110,7 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
     "media_player.playstation_5": [{ s: "off", lu: t(1440) }, ...run("playing", [100, 80], ...now)],
     "sensor.ps5_activity": [{ s: "none", lu: t(1440) }, ...run("playing", [100, 80], ...now)],
     "media_player.xbox_series_x": [{ s: "off", lu: t(1440) }, ...run("playing", [240, 190])],
+    ...(retro ? { "media_player.retro": [{ s: "off", lu: t(1440) }, ...run("playing", [120, 80], ...(power === "playing" ? [[35]] : []))] } : {}),
   };
   return {
     __history: history,
@@ -100,6 +125,7 @@ export const home = ({ ps = "playing", xbox = "playing", left = 40, used = 80, m
       xsx: { area_id: "living", name: "Xbox", model: "Xbox Series X" },
       gamer: { name: "Gamer" },
       friend: { name: "Friend" },
+      ...(retro ? { retro: { area_id: "living", name: model, model, model_id: kind, hw_version: "1992" } } : {}),
       ns: { area_id: "kids", name: "Kids' Switch", model: "Nintendo Switch" },
     },
     entities,
@@ -118,12 +144,20 @@ const SCENES = {
   "switch-suspended": ["sensor.kids_switch_used_screen_time", { suspend: "on", left: 0, used: 120 }],
   // The screen time panel (the ring tapped): today's limit and several bonus choices.
   "switch-screen-time": ["sensor.kids_switch_used_screen_time", {}, { bonus_minutes: [5, 10, 15, 30] }],
+  // A retro console: playing, off, its collection managed (a game opened), and a handheld.
+  "retro-playing": ["media_player.retro", { retro: ["snes", "Super Nintendo", "playing"] }],
+  "retro-standby": ["media_player.retro", { retro: ["megadrive", "Mega Drive", "off"] }],
+  "retro-manage": ["media_player.retro", { retro: ["snes", "Super Nintendo", "playing"] }],
+  "retro-handheld": ["media_player.retro", { retro: ["gameboy", "Game Boy", "playing"] }],
   // A PS5 seen by PS5-MQTT alone (no PlayStation Network account).
   "ps5-mqtt": ["switch.ps5_power", { ps: "playing", psn: false }],
 };
 
+// What is tapped once a scene is rendered.
+const OPEN = { "switch-screen-time": ".np", "retro-manage": [".cg-manage", '.cg-row[data-i="1"]'] };
+
 export const setup = (s) => {
   const [entity, opts, config] = SCENES[s.scene];
   const hass = { ...home(opts), themes: { darkMode: s.theme === "dark" } };
-  return { hass, config: { entity, ...config, ...s.config }, open: s.open ?? (s.scene === "switch-screen-time" ? ".np" : null) };
+  return { hass, config: { entity, ...config, ...s.config }, open: s.open ?? OPEN[s.scene] ?? null };
 };

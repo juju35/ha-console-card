@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="256" height="256" shape-rendering="crispEdges">
+  <title>Retro Consoles</title>
+  <rect width="32" height="32" rx="6" fill="#6b4fa1"/>
+  <path fill="#1d1a2b" d="M5 11h22v1h1v1h1v8h-1v1h-1v1H20v-1h-1v-1h-6v1h-1v1H5v-1H4v-1H3v-8h1v-1h1z"/>
+  <path fill="#d8d4e8" d="M6 12h20v1h1v7h-1v1h-5v-1h-1v-1h-8v1h-1v1H6v-1H5v-7h1z"/>
+  <path fill="#1d1a2b" d="M9 14h2v2h2v2h-2v2H9v-2H7v-2h2z"/>
+  <rect x="14" y="17" width="2" height="1" fill="#8a8d99"/>
+  <rect x="17" y="17" width="2" height="1" fill="#8a8d99"/>
+  <rect x="21" y="16" width="2" height="2" fill="#d94b4b"/>
+  <rect x="24" y="14" width="2" height="2" fill="#3a8fd9"/>
+  <rect x="21" y="13" width="2" height="2" fill="#e8b92c"/>
+  <rect x="24" y="17" width="2" height="2" fill="#3fae5a"/>
+</svg>

@@ -90,6 +90,7 @@ for (const theme of ["light", "dark"]) {
   for (const [tag, name, scene] of [
     ["console-card", "cc-ps-playing", "ps-playing"],
     ["console-card", "cc-xbox-playing", "xbox-playing"],
+    ["console-card", "cc-retro-playing", "retro-playing"],
   ]) {
     const { hass, config } = setup({ scene, theme });
     const page = await openPage(browser, { theme, width: WIDTH, icons: iconsFor([]), label: `${name}${suffix}` });
