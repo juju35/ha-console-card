@@ -37,8 +37,7 @@ export class ConsoleMiniCard extends rcMini(
     if (banner) {
       const c = this._config;
       const rest = chips.map((t, i) => chip(t, i > 0)).join("");
-      this.shadowRoot.innerHTML = `<style>${RC_BASE_STYLES}${this.constructor.styles}</style>
-        <ha-card class="lvl-${level} bn">${this._banner(m, rest ? `<div class="rs">${rest}</div>` : "", night, status)}</ha-card>`;
+      this._fill(`lvl-${level} bn`, this._banner(m, rest ? `<div class="rs">${rest}</div>` : "", night, status));
       const root = this.shadowRoot;
       if (c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
       for (const el of root.querySelectorAll(".r")) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
