@@ -4,6 +4,7 @@
 import { CC_ICONS } from "./core.js";
 import { ConsoleCard } from "./card.js";
 import { CC_HELPERS, ccSchema } from "./editor.js";
+import { rcOn } from "../shared/in-place-redraw.js";
 
 export class ConsoleMiniCard extends rcMini(
   ConsoleCard,
@@ -40,7 +41,7 @@ export class ConsoleMiniCard extends rcMini(
       this._fill(`lvl-${level} bn`, this._banner(m, rest ? `<div class="rs">${rest}</div>` : "", night, status));
       const root = this.shadowRoot;
       if (c.navigation_path) rcBindNav(root.querySelector(".head"), c.navigation_path);
-      for (const el of root.querySelectorAll(".r")) el.addEventListener("click", () => rcMoreInfo(this, el.dataset.id));
+      for (const el of root.querySelectorAll(".r")) rcOn(el, "click", () => rcMoreInfo(this, el.dataset.id));
       this._fitPill();
       return;
     }

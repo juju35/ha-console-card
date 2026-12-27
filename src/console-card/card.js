@@ -3,6 +3,7 @@ import { CC_ACTIVE, CC_ICONS } from "./core.js";
 import { CC_LIMIT_STEP, CC_PLAYED_TTL, CC_SVG, ccIcon, ccLimitStep, ccPlacePill, ccRange, ccRoom } from "./banner.js";
 import { ccRetroRoom } from "./retro-room.js";
 import { CC_COLLECTION_STYLES, ccCartridge, ccColBind, ccCollection, ccGames } from "./collection.js";
+import { rcOn } from "../shared/in-place-redraw.js";
 
 export class ConsoleCard extends RcCard {
   static tag = "console-card";
@@ -347,8 +348,19 @@ export class ConsoleCard extends RcCard {
       </div>`;
   }
 
-  // The status pill's place, on the banner and on the classic header (see ccPlacePill).
+  // A pill on a line of its own leaves it for a moment to be measured: the card keeps the height it had before the
+  // drawing meanwhile, or a page scrolled to its end would move up.
   _fitPill() {
+    const { style } = this;
+    if (style) style.minHeight = `${this._fitHeight || 0}px`;
+    this._measurePill();
+    if (!style) return;
+    style.minHeight = "";
+    this._fitHeight = this.offsetHeight;
+  }
+
+  // The status pill's place, on the banner and on the classic header (see ccPlacePill).
+  _measurePill() {
     for (const row of this.shadowRoot?.querySelectorAll?.(".trow") || []) {
       const banner = row.closest(".banner");
       ccPlacePill(banner || row.closest(".head"), row, banner?.querySelector(".ground"));
@@ -639,7 +651,7 @@ export class ConsoleCard extends RcCard {
     const h = this._hass;
     if (!m || m.none) return;
     const on = (sel, fn) =>
-      root.querySelector(sel)?.addEventListener("click", (ev) => {
+      rcOn(root.querySelector(sel), "click", (ev) => {
         ev.stopPropagation();
         fn(ev);
       });
@@ -655,7 +667,7 @@ export class ConsoleCard extends RcCard {
     on(".st-plus", () => this._stStep(m, 1));
     on(".st-none", () => this._stSet(m, -1, 0));
     for (const el of root.querySelectorAll(".st-bonus"))
-      el.addEventListener("click", (ev) => {
+      rcOn(el, "click", (ev) => {
         ev.stopPropagation();
         rcCall(h, "nintendo_parental_controls", "add_bonus_time", { device_id: m.device, bonus_time: Number(el.dataset.n) });
       });
