@@ -3,6 +3,7 @@ import { CC_ACTIVE, CC_ICONS } from "./core.js";
 import { CC_LIMIT_STEP, CC_PLAYED_TTL, CC_SVG, ccIcon, ccLimitStep, ccPlacePill, ccRange, ccRoom } from "./banner.js";
 import { ccRetroRoom } from "./retro-room.js";
 import { CC_COLLECTION_STYLES, ccCartridge, ccColBind, ccCollection, ccGames } from "./collection.js";
+import { rcOn } from "../shared/in-place-redraw.js";
 
 export class ConsoleCard extends RcCard {
   static tag = "console-card";
@@ -650,7 +651,7 @@ export class ConsoleCard extends RcCard {
     const h = this._hass;
     if (!m || m.none) return;
     const on = (sel, fn) =>
-      root.querySelector(sel)?.addEventListener("click", (ev) => {
+      rcOn(root.querySelector(sel), "click", (ev) => {
         ev.stopPropagation();
         fn(ev);
       });
@@ -666,7 +667,7 @@ export class ConsoleCard extends RcCard {
     on(".st-plus", () => this._stStep(m, 1));
     on(".st-none", () => this._stSet(m, -1, 0));
     for (const el of root.querySelectorAll(".st-bonus"))
-      el.addEventListener("click", (ev) => {
+      rcOn(el, "click", (ev) => {
         ev.stopPropagation();
         rcCall(h, "nintendo_parental_controls", "add_bonus_time", { device_id: m.device, bonus_time: Number(el.dataset.n) });
       });

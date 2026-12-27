@@ -5,6 +5,7 @@
 // are the `games` attribute of the games count sensor; every change goes through the `retro_consoles` actions, targeting
 // the console's media player. With `show_controls: false`, or a console out of reach, the list is only read.
 import { CC_SVG, ccIcon } from "./banner.js";
+import { rcOn } from "../shared/in-place-redraw.js";
 
 // The fixed tags, in order (each has a text, `tag_<key>`, and a colour); any other tag is free and shown as it is.
 export const CC_TAGS = ["todo", "playing", "finished", "completed_100", "dropped", "favorite", "boxed", "loose"];
@@ -160,7 +161,7 @@ export const ccColBind = (card, root, m) => {
   const draft = ccColDraft(card);
   const view = ccColView(s, m.collection);
   const on = (sel, fn) =>
-    root.querySelector(sel)?.addEventListener("click", (ev) => {
+    rcOn(root.querySelector(sel), "click", (ev) => {
       ev.stopPropagation();
       fn(ev);
     });
@@ -170,10 +171,10 @@ export const ccColBind = (card, root, m) => {
   const field = (sel, key, enter, cancel) => {
     const el = root.querySelector(sel);
     if (!el) return;
-    el.addEventListener("input", () => {
+    rcOn(el, "input", () => {
       draft[key] = el.value;
     });
-    el.addEventListener("keydown", (ev) => {
+    rcOn(el, "keydown", (ev) => {
       if (ev.key === "Enter") {
         ev.preventDefault();
         enter();
