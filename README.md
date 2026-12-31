@@ -12,6 +12,9 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/juju35/ha-console-card/main/images/icon.svg" alt="Console Card" width="120"></p>
 
+<p align="center">💛 <b>Free and open source.</b> Support my work with a coffee or a <a href="https://github.com/juju35/ha-console-card">star on GitHub ⭐</a><br>
+<a href="https://buymeacoffee.com/julienstep9"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="36"></a></p>
+
 <p align="center">
   <a href="https://www.playstation.com/"><img src="https://raw.githubusercontent.com/juju35/ha-console-card/main/images/playstation.svg" alt="PlayStation" height="28"></a>&nbsp;&nbsp;
   <a href="https://www.xbox.com/"><img src="https://raw.githubusercontent.com/juju35/ha-console-card/main/images/xbox.svg" alt="Xbox" height="28"></a>&nbsp;&nbsp;
