@@ -167,7 +167,7 @@ entities:
 | `bonus_minutes` | number or list | `15` | Both: the minutes added by a Switch's bonus button (5 to 30); a list (YAML only) offers each value in the screen time panel, the first one on the button |
 | `illustration` | boolean | `true` | Both: the illustrated header (`false`: the classic header) |
 | `illustration_theme` | string | `auto` | Both: `auto` (follows the Home Assistant theme: night with a dark theme, day with a light theme), `day` or `night` |
-| `animations` | boolean | `true` | Both: the TV's light and the gleam on its screen |
+| `animations` | boolean | `true` | Both: the TV's light and the gleam on its screen. `false` stops everything that moves in this card, its transitions too |
 | `show_trophies` | boolean | `true` | Both: the trophies by grade (PlayStation) |
 | `show_controls` | boolean | `true` | Both: power, home, bonus time, suspend, and the changes to a retro console's collection |
 | `show_collection` | boolean | `true` | Both: a retro console's collection of games |
